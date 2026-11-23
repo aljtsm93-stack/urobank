@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="UroBank">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F4F1EA">
-<meta name="urobank-version" content="392038488d">
+<meta name="urobank-version" content="3f4d51afcd">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -559,6 +559,15 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
 .eyebox .eyetime { display: flex; gap: 14px; margin-top: 10px; flex-wrap: wrap; }
 .eyebox .eyetime label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .eyebox .eyetime .inp { width: auto; min-width: 128px; }
+/* open sessions (home, «جلساتي», the same-topic question) */
+.sesscard { padding: 8px 14px; }
+.sessrow { display: flex; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--line2); }
+.sessrow:last-child { border-bottom: 0; }
+.sessrow .grow { min-width: 0; }
+.sessrow .grow b { display: block; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sessrow .note { margin: 2px 0 6px; }
+.sessrow .sx { width: 36px; padding: 0; justify-content: center; }
+.sheet .sessrow { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 
 </style>
 </head>
@@ -972,7 +981,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
     if (isBucket(id)) return { v: 1, g: 0, q: {} };
     switch (id) {
       case 'meta': return { v: 1, u: 0, gen: 0, prefs: {}, saved: [], plan: {} };
-      case 'session': return { v: 1, u: 0, s: null };
+      case 'session': return { v: 2, u: 0, list: {}, gone: {} }; // open sessions by id; gone = closed ones (id → time)
       case 'exams': return { v: 1, u: 0, list: [] };
       case 'banks': return { v: 1, u: 0, list: [], off: [] };
       case 'backup': return { v: 1, u: 0, last: '', snaps: [], trash: null, lastExport: 0 };
@@ -1005,6 +1014,8 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
       const b = blank(id);
       for (const k in b) if (S.docs[id][k] === undefined) S.docs[id][k] = b[k];
     }
+    S.docs.session = normSess(S.docs.session);
+    try { curId = localStorage.getItem(LS + 'cur') || null; } catch (e) { curId = null; }
     try { const dj = localStorage.getItem(LS + 'dirty'); if (dj) JSON.parse(dj).forEach((x) => S.dirty.add(x)); } catch (e) {}
     window.addEventListener('pagehide', () => { flushLocal(); flushNow(); });
     document.addEventListener('visibilitychange', () => {
@@ -1166,8 +1177,53 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
   S.delFilter = (id) => { S.docs.meta.saved = S.saved().filter((x) => x.id !== id); touch('meta'); };
   S.plan = () => S.docs.meta.plan || {};
   S.setPlan = (patch) => { S.docs.meta.plan = Object.assign({}, S.plan(), patch); touch('meta'); };
-  S.session = () => S.docs.session.s;
-  S.setSession = (s, quiet) => { S.docs.session.s = s; touch('session', quiet); };
+  /* ---------- open sessions: several at once; which one is on screen is this device's own choice ---------- */
+  let curId = null;
+  function setCur(id) {
+    curId = id || null;
+    try { if (curId) localStorage.setItem(LS + 'cur', curId); else localStorage.removeItem(LS + 'cur'); } catch (e) {}
+  }
+  function normSess(d) {
+    d = d && typeof d === 'object' ? d : {};
+    if (!d.list || typeof d.list !== 'object' || Array.isArray(d.list)) d.list = {};
+    if (!d.gone || typeof d.gone !== 'object' || Array.isArray(d.gone)) d.gone = {};
+    if (d.s && d.s.id && !d.list[d.s.id]) d.list[d.s.id] = d.s; // an older copy kept its one open session here
+    delete d.s;
+    d.v = 2;
+    if (!d.u) d.u = 0;
+    return d;
+  }
+  S.normSess = normSess;
+  const lastSeen = (s) => Math.max(s.seen || 0, s.u || 0, s.created || 0);
+  S.lastSeen = lastSeen;
+  // open sessions, the latest first (a one-question look from a list is not counted)
+  S.sessions = () => Object.values(S.docs.session.list || {}).filter((s) => s && !s.done && !s.peek).sort((a, b) => lastSeen(b) - lastSeen(a));
+  S.sessionById = (id) => (id && S.docs.session.list[id]) || null;
+  S.session = () => S.sessionById(curId);
+  S.setSession = (s, quiet) => {
+    const d = S.docs.session;
+    if (s) { s.u = Date.now(); d.list[s.id] = s; setCur(s.id); }
+    else if (curId && d.list[curId]) { delete d.list[curId]; d.gone[curId] = Date.now(); setCur(null); }
+    else setCur(null);
+    touch('session', quiet);
+  };
+  S.openSession = (id) => {
+    const s = S.sessionById(id);
+    if (!s) return null;
+    s.seen = Date.now();
+    setCur(id);
+    touch('session', true);
+    return s;
+  };
+  // a session ends (finished, sent, or closed): it leaves the list on every device
+  S.endSession = (id) => {
+    const d = S.docs.session;
+    if (!id) return;
+    if (d.list[id]) delete d.list[id];
+    d.gone[id] = Date.now();
+    if (curId === id) setCur(null);
+    touch('session');
+  };
   S.exams = () => S.docs.exams.list || [];
   // full detail for the latest 25, summaries for up to 120, and the whole list stays well under
   // the store's 256 KiB per document (long exams are big): the oldest details go first
@@ -1284,7 +1340,33 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
     else if (!changed) S.dirty.delete(id);
     return changed;
   }
+  function mergeSess(remote) {
+    const L = S.docs.session;
+    if (!remote) { if (L.u) S.dirty.add('session'); return false; }
+    const R = normSess(U.clone(remote));
+    const gone = Object.assign({}, R.gone);
+    for (const k in L.gone) gone[k] = Math.max(gone[k] || 0, L.gone[k] || 0);
+    const list = {};
+    for (const id of new Set([...Object.keys(L.list), ...Object.keys(R.list)])) {
+      const a = L.list[id], b = R.list[id];
+      const s = !a ? b : !b ? a : (b.u || 0) > (a.u || 0) ? b : a;
+      if (!s || (gone[id] && gone[id] >= (s.u || 0))) continue;
+      list[id] = s;
+    }
+    const old = Date.now() - 90 * 864e5;
+    for (const k in gone) if (gone[k] < old) delete gone[k];
+    const mine = U.stable(list) !== U.stable(L.list) || U.stable(gone) !== U.stable(L.gone);
+    const theirs = U.stable(list) !== U.stable(R.list) || U.stable(gone) !== U.stable(R.gone);
+    if (mine) {
+      S.docs.session = { v: 2, u: Math.max(L.u || 0, R.u || 0), list, gone };
+      if (curId && !list[curId]) setCur(null);
+      saveLocal('session');
+    }
+    if (theirs) S.dirty.add('session'); else S.dirty.delete('session');
+    return mine;
+  }
   function mergePlain(id, remote) {
+    if (id === 'session') return mergeSess(remote);
     const L = S.docs[id];
     if (!remote) { if (L.u) S.dirty.add(id); return false; }
     const ru = remote.u || 0, lu = L.u || 0;
@@ -1567,6 +1649,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
       for (const id of ['meta', 'session', 'exams', 'banks']) {
         if (inc[id]) S.docs[id] = Object.assign(blank(id), U.clone(inc[id]));
         else S.docs[id] = blank(id);
+        if (id === 'session') { S.docs.session = normSess(S.docs.session); if (!S.docs.session.list[curId]) setCur(null); }
         touch(id, true);
       }
       S.docs.meta.gen = gen;
@@ -1607,7 +1690,8 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
     touch('backup', true);
     const gen = maxGen() + 1, now = Date.now();
     for (const id of BUCKETS) { S.docs[id] = { v: 1, g: gen, gAt: now, q: {} }; touch(id, true); }
-    S.docs.session.s = null; touch('session', true);
+    for (const id in S.docs.session.list) S.docs.session.gone[id] = now;
+    S.docs.session.list = {}; setCur(null); touch('session', true);
     S.docs.exams.list = []; touch('exams', true);
     S.docs.meta.gen = gen; touch('meta', true);
     S.infoCache.clear();
@@ -2918,6 +3002,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
     note: '<path d="M5 3h10l4 4v14H5z"/><path d="M9 12h6M9 16h4"/>',
     flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+    sessions: '<rect x="4" y="4" width="12" height="12" rx="2"/><path d="M8 20h10a2 2 0 0 0 2-2V8"/><path d="m9 8 4 2-4 2z"/>',
     notes: '<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m14.5 7.5 3 3"/><path d="M13 20h7"/>',
     hero: '<path d="M12 3 4.5 6v5.6c0 4.5 3.2 8.3 7.5 9.4 4.3-1.1 7.5-4.9 7.5-9.4V6z"/><path d="m8.8 12.2 2.2 2.2 4.3-4.4"/>',
     cplan: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M8 17h6"/>',
@@ -2925,7 +3010,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
   ui.icon = (n, sw = 2) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + sw + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[n] || '') + '</svg>';
 
   const NAV = [
-    ['home', 'الرئيسية', 'home'], ['plan', 'خطة اليوم', 'plan'], ['cplan', 'خطة خاصة', 'cplan'], ['bank', 'بنك الأسئلة', 'bank'],
+    ['home', 'الرئيسية', 'home'], ['sessions', 'جلساتي', 'sessions'], ['plan', 'خطة اليوم', 'plan'], ['cplan', 'خطة خاصة', 'cplan'], ['bank', 'بنك الأسئلة', 'bank'],
     ['filter', 'الفلترة والامتحان', 'filter'], ['mistakes', 'مراجعة الأخطاء', 'mistakes'], ['starred', 'المحفوظة', 'star'],
     ['notes', 'ملاحظاتي', 'notes'], ['hero', 'Hero 🦸', 'hero'], ['stats', 'الإحصائيات', 'stats'],
   ];
@@ -3230,7 +3315,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
     S.on('sync', ui.updateSync);
   };
   ui.moreMenu = function () {
-    const items = [['plan', 'خطة اليوم', 'plan'], ['bank', 'بنك الأسئلة', 'bank'], ['cplan', 'خطة خاصة', 'cplan'], ['starred', 'المحفوظة', 'star'], ['notes', 'ملاحظاتي', 'notes'], ['hero', 'Hero 🦸', 'hero'], ['library', 'المصادر والاستيراد', 'library'], ['prefs', 'الإعدادات والنسخ الاحتياطي', 'prefs']];
+    const items = [['sessions', 'جلساتي', 'sessions'], ['plan', 'خطة اليوم', 'plan'], ['bank', 'بنك الأسئلة', 'bank'], ['cplan', 'خطة خاصة', 'cplan'], ['starred', 'المحفوظة', 'star'], ['notes', 'ملاحظاتي', 'notes'], ['hero', 'Hero 🦸', 'hero'], ['library', 'المصادر والاستيراد', 'library'], ['prefs', 'الإعدادات والنسخ الاحتياطي', 'prefs']];
     ui.sheet({
       cls: 'sm',
       html: sh('المزيد') + '<div class="card">' + items.map(([id, l, ic]) => '<button class="ni" data-a="go" data-v="' + id + '" style="border-radius:0">' + ui.icon(ic) + '<span>' + l + '</span></button>').join('') + '</div>',
@@ -3260,15 +3345,16 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
       disp: o.disp || 'clean', shuf: !!o.shuf, hideTags: !!o.hideTags, flow: o.flow || S.pref('flow') || 'step',
       timer: o.timer && o.timer.kind !== 'none' ? { kind: 'total', sec: Math.max(60, Math.round(o.timer.sec)) } : { kind: 'none' },
       elapsed: 0, ans: {}, flags: {}, strike: {}, guess: {}, qt: {}, done: false, src: o.src || null,
-      hero: !!o.hero, plan: o.plan || null,
+      hero: !!o.hero, plan: o.plan || null, key: o.key || null, seen: Date.now(),
     };
+    if (o.peek) s.peek = true;
     S.setSession(s);
     return s;
   };
   SE.cur = () => (ui.params && ui.params.review && ui.st.rsess ? ui.st.rsess : S.session());
   SE.isExam = (s) => s && s.kind === 'exam';
   SE.live = (s) => s && !s.done && s !== ui.st.rsess;
-  SE.save = (s) => { if (s && s === S.session()) S.setSession(s, true); };
+  SE.save = (s) => { if (s && !s.review && S.sessionById(s.id)) S.setSession(s, true); };
   SE.order = (s, q) => {
     const keys = q.opts.map((o) => o.k);
     return s.shuf ? U.shuffle(keys, U.fnv(s.id + '|' + q.id)) : keys;
@@ -3369,14 +3455,14 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
     s.done = true;
     const r = SE.result(s);
     S.addExam(r);
-    S.setSession(null);
+    S.endSession(s.id);
     return r;
   };
   SE.finish = function (s) {
     SE.leaveQ(s);
     const r = SE.result(s);
     if (r.answered) S.addExam(r);
-    S.setSession(null);
+    S.endSession(s.id);
     return r;
   };
   // open a finished exam/practice for review (read-only)
@@ -3404,9 +3490,81 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
 
   /* ---------- start dialog ---------- */
   function hasHistory(qids) { for (const id of qids) if (S.info(id).n) return true; return false; }
+  /* ---------- several open sessions ---------- */
+  // what a session is "about": the same filter, plan, list… started again finds its open session
+  UB.sessKey = function (o) {
+    if (o.key) return o.key;
+    if (o.plan) return 'plan:' + o.plan;
+    if (o.kind === 'plan') return 'day:' + U.dayKey();
+    if (o.board) return 'board';
+    if (o.hero) return 'hero';
+    if (o.src && o.src.f) return 'f:' + U.stable(UB.F.norm(o.src.f));
+    return 't:' + (o.kind || 'practice') + ':' + (o.title || '');
+  };
+  const KIND = { practice: '📝 تدريب', exam: '⏱ امتحان', review: '🔁 مراجعة', plan: '🗓 خطة اليوم' };
+  SE.answered = (s) => s.qids.filter((id) => s.ans[id]).length;
+  SE.label = (s) => (s.title || (s.kind === 'exam' ? 'امتحان' : 'جلسة تدريب'));
+  // one row of the open-sessions list (home, «جلساتي», the "same topic" question)
+  UB.sessRow = function (s, buttons) {
+    const n = SE.answered(s), N = s.qids.length;
+    const q0 = B.byId[s.qids[s.i]];
+    const sp = q0 ? B.eff(q0).spec : null;
+    const rem = s.kind === 'exam' && s.timer && s.timer.kind !== 'none' ? ' · ⏱ باقٍ ' + U.clock(Math.max(0, s.timer.sec - (s.elapsed || 0))) : '';
+    return '<div class="sessrow">' + ui.dot(sp, 40) + '<div class="grow"><b>' + U.esc(SE.label(s)) + '</b>' +
+      '<div class="note">' + (KIND[s.kind] || KIND.practice) + ' · ' + U.num(n) + '/' + U.num(N) + ' · السؤال ' + (s.i + 1) + rem + ' · آخر فتح ' + U.rel(S.lastSeen(s)) + '</div>' +
+      ui.bar(N ? U.pct(n, N) : 0) + '</div>' +
+      (buttons === false ? '' : '<button class="btn g sm sx" data-a="sclose" data-id="' + U.esc(s.id) + '" aria-label="إغلاق الجلسة" title="إغلاق">✕</button>' +
+        '<button class="btn s sm" data-a="sopen" data-id="' + U.esc(s.id) + '">▶︎ تابع</button>') + '</div>';
+  };
+  // open a saved session where it stopped (its exam clock runs again only on its own screen)
+  SE.open = function (id) {
+    const s = S.openSession(id);
+    if (!s) { ui.toast('هذه الجلسة لم تعد موجودة', 'bad'); return false; }
+    ui.st.tStart = null;
+    ui.params = {};
+    ui.go('study');
+    return true;
+  };
+  // ✕ asks first; nothing is ever closed by itself
+  UB.askClose = function (id, done) {
+    const s = S.sessionById(id);
+    if (!s) return;
+    const n = SE.answered(s);
+    const exam = SE.isExam(s) && !s.done;
+    ui.confirm({
+      title: 'إغلاق جلسة «' + SE.label(s) + ' · ' + n + '/' + s.qids.length + '»؟',
+      text: exam ? 'هذا امتحان لم تسلّمه بعد: إذا أغلقته لن تُحسب إجاباتك فيه.' : 'لن تستطيع المتابعة من مكانك فيها، لكن إجاباتك على الأسئلة تبقى محفوظة.',
+      ok: 'نعم، أغلقها', danger: true,
+    }).then((ok) => {
+      if (!ok) return;
+      if (exam) S.endSession(id);
+      else SE.finish(s);
+      UB._agg = null;
+      ui.toast('أُغلقت الجلسة');
+      if (done) done();
+    });
+  };
+  // the same topic again: carry on, or a new one (the old one stays open)
+  function askContinue(prev, onNew) {
+    const h = ui.sheet({
+      cls: 'sm',
+      html: ui.sh('لديك جلسة مفتوحة لهذا الموضوع') + UB.sessRow(prev, false) +
+        '<div class="muted" style="font-size:13.5px;margin-top:10px">إذا بدأت جلسة جديدة تبقى هذه مفتوحة في «جلساتي».</div>' +
+        '<div class="acts"><button class="btn g" data-a="new">ابدأ جلسة جديدة</button><button class="btn p" data-a="cont">▶︎ تابع جلستك السابقة</button></div>',
+      onAct: (a) => {
+        if (a === 'cont') { h.close(); SE.open(prev.id); }
+        else if (a === 'new') { h.close(); onNew(); }
+      },
+    });
+  }
+  const openWithKey = (key) => S.sessions().find((x) => x.key === key);
+
   UB.startSheet = function (o) {
     const qids = UB.visible(o.qids || [], o);
     if (!qids.length) { ui.toast((o.qids || []).length ? 'كل هذه الأسئلة في Hero، وهي مخفية من الجلسات الآن' : 'لا توجد أسئلة مطابقة الآن', 'bad'); return; }
+    const key = UB.sessKey(o);
+    const prev = !o.fresh && openWithKey(key);
+    if (prev) { askContinue(prev, () => UB.startSheet(Object.assign({}, o, { fresh: true }))); return; }
     const total = qids.length;
     const kind0 = o.kind || S.pref('sessMode') || 'practice';
     const st = {
@@ -3496,7 +3654,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
         if (st.mode === 'practice') p.sessN = st.n;
       }
       S.touch('meta', true);
-      SE.create({ kind, title: o.title, qids: ids, disp: st.disp, shuf: st.shuf, hideTags: st.hideTags, timer, src: o.src || null, flow: st.flow, hero: o.hero, plan: o.plan || null });
+      SE.create({ kind, title: o.title, qids: ids, disp: st.disp, shuf: st.shuf, hideTags: st.hideTags, timer, src: o.src || null, flow: st.flow, hero: o.hero, plan: o.plan || null, key });
       ui.params = {};
       ui.go('study');
     }
@@ -3519,7 +3677,21 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
     opt = opt || {};
     if (!qids.length) return;
     if (!UB.visible(qids, opt).length) { ui.toast('هذا السؤال في Hero، وأسئلة Hero مخفية من الجلسات الآن', 'bad'); return; }
-    const s = SE.create({ kind: kind || 'practice', title, qids, hero: opt.hero, plan: opt.plan || null, disp: S.pref('display'), shuf: S.pref('shuffle'), hideTags: S.pref('hideTags'), timer: { kind: 'none' }, flow: S.pref('flow') });
+    // a quick look at one question: it reuses one hidden slot, so such looks do not pile up as open sessions
+    const peek = qids.length === 1;
+    const key = peek ? 'peek' : UB.sessKey({ kind: kind || 'practice', title, hero: opt.hero, plan: opt.plan, src: opt.src, key: opt.key });
+    if (peek) { const old = Object.values(S.docs.session.list).find((x) => x && x.peek); if (old) S.endSession(old.id); }
+    else if (!opt.fresh) {
+      const prev = openWithKey(key);
+      if (prev) {
+        // the same list: go to that question inside the open session
+        const k = prev.qids.indexOf(qids[U.clamp(startAt || 0, 0, qids.length - 1)]);
+        if (k >= 0) { prev.i = k; S.openSession(prev.id); SE.save(prev); ui.params = {}; ui.go('study'); return; }
+        askContinue(prev, () => UB.startList(qids, title, kind, startAt, Object.assign({}, opt, { fresh: true })));
+        return;
+      }
+    }
+    const s = SE.create({ kind: kind || 'practice', title, qids, hero: opt.hero, plan: opt.plan || null, key, peek, src: opt.src || null, disp: S.pref('display'), shuf: S.pref('shuffle'), hideTags: S.pref('hideTags'), timer: { kind: 'none' }, flow: S.pref('flow') });
     s.i = U.clamp(startAt || 0, 0, s.qids.length - 1);
     SE.save(s);
     ui.params = {};
@@ -3788,7 +3960,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
         case 'exit':
           if (s.review) { const id = s.id; ui.st.rsess = null; ui.go('results', { id }); return; }
           ui.go('home');
-          if (SE.live(s)) ui.toast('حُفظت الجلسة — تستطيع إكمالها من الرئيسية');
+          if (SE.live(s)) ui.toast('حُفظت الجلسة — تجدها في «جلساتي» وفي الرئيسية');
           return;
         case 'opt': {
           if (!q || !SE.live(s)) return;
@@ -4399,14 +4571,15 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
           ? '<div class="banner"><span>📚</span><div class="grow">كتب غير موجودة على هذا الجهاز: ' + esc(B.errors.join('، ')) + ' — استورد ملفاتها من «المصادر».</div><button class="btn s sm" data-a="go" data-v="library">المصادر</button></div>'
           : '<div class="banner"><span>⚠️</span><div class="grow">تعذّر تحميل بعض المصادر: ' + esc(B.errors.join('، ')) + '</div></div>');
       }
-      const sess = S.session();
-      const sessCard = sess ? (() => {
-        const q0 = B.byId[sess.qids[sess.i]];
-        const sp = q0 ? B.eff(q0).spec : null;
-        const ans = sess.qids.filter((id) => sess.ans[id]).length;
-        return '<div class="card planc">' + ui.dot(sp, 44) + '<div class="grow"><b style="font-size:15.5px">أكمل من حيث توقفت</b><div class="note">' + esc(sess.title || (sess.kind === 'exam' ? 'امتحان' : 'جلسة تدريب')) + ' · السؤال ' + (sess.i + 1) + ' من ' + sess.qids.length + ' · أجبت ' + ans + ' · ' + U.rel(sess.created) + '</div></div>' +
-          '<button class="btn g sm" data-a="drop">إنهاء</button><button class="btn s sm" data-a="resume">متابعة ›</button></div>';
-      })() : '';
+      // open sessions: the latest three here, all of them in «جلساتي»; old ones are only suggested, never closed
+      const open = S.sessions();
+      const STALE = 14 * 864e5;
+      const stale = open.filter((x) => Date.now() - S.lastSeen(x) > STALE);
+      if (stale.length) banners.push('<div class="banner"><span style="font-size:20px">🗂</span><div class="grow">' + (stale.length === 1 ? 'جلسة «' + esc(UB.SE.label(stale[0])) + '» لم تفتحها' : U.ar(stale.length, ['جلسة', 'جلستان', 'جلسات', 'جلسة', 'جلسة']) + ' لم تفتحها') + ' منذ أكثر من أسبوعين — تابعها أو أغلقها.</div><button class="btn s sm" data-a="go" data-v="sessions">عرض</button></div>');
+      else if (open.length > 20) banners.push('<div class="banner"><span style="font-size:20px">🗂</span><div class="grow">عندك ' + U.ar(open.length, ['جلسة', 'جلستان', 'جلسات', 'جلسة', 'جلسة']) + ' مفتوحة — قد ترغب بإغلاق ما لا تحتاجه.</div><button class="btn s sm" data-a="go" data-v="sessions">عرض</button></div>');
+      const sessCard = open.length ? '<div class="card sesscard"><div class="sec" style="margin:0 0 4px"><h3>أكمل من حيث توقفت</h3>' +
+        (open.length > 3 ? '<button class="lnk" data-a="go" data-v="sessions">كل جلساتي (' + open.length + ') ›</button>' : '') + '</div>' +
+        open.slice(0, 3).map((x) => UB.sessRow(x)).join('') + '</div>' : '';
       // plan card
       const pl = UB.planToday ? UB.planToday() : null;
       const planCard = pl ? '<button class="card planc" data-a="go" data-v="plan" style="width:100%;text-align:start"><div class="ring">' + ui.ring(pl.goal ? U.pct(pl.doneNew + pl.doneRev, pl.goal + pl.due) : 0) + '<b>' + (pl.doneNew + pl.doneRev) + '</b></div>' +
@@ -4449,16 +4622,8 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
         case 'go': ui.go(el.dataset.v); return;
         case 'conflicts': ui.go('needs-review', { tab: 'conflict' }); return;
         case 'board': UB.startBoard(); return;
-        case 'resume': ui.params = {}; ui.go('study'); return;
-        case 'drop': {
-          ui.confirm({ title: 'إنهاء الجلسة المفتوحة؟', text: 'إجاباتك التي أجبتها محفوظة في سجلك. الجلسة نفسها ستُغلق.', ok: 'إنهاء الجلسة' }).then((ok) => {
-            if (!ok) return;
-            const s = S.session();
-            if (s && SE.isExam(s)) { const r = SE.submit(s); ui.go('results', { id: r.id }); }
-            else if (s) { const r = SE.finish(s); if (r.answered) ui.go('results', { id: r.id }); else ui.refresh(); }
-          });
-          return;
-        }
+        case 'sopen': UB.SE.open(el.dataset.id); return;
+        case 'sclose': UB.askClose(el.dataset.id, () => ui.refresh()); return;
         case 'spec': UB.loadFilter({ inc: { tax: [el.dataset.v] } }); return;
         case 'weak': {
           const w = UB.weak(2, 3);
@@ -4766,7 +4931,8 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
         }
         case 'pq': {
           const list = ui.st.flist || [];
-          UB.startList(list.map((q) => q.id), F.describe(f).map((x) => x.label).join(' · ') || 'كل الأسئلة', 'practice', +el.dataset.i);
+          const d = F.describe(f).map((x) => x.label).join(' · ');
+          UB.startList(list.map((q) => q.id), d || 'كل الأسئلة', 'practice', +el.dataset.i, { src: { label: d, f: U.clone(f) } });
           return;
         }
         default: return;
@@ -6561,6 +6727,42 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
 })();
 
 </script><script>
+/* UroBank — «جلساتي»: every open session, carry on any of them; old ones are only suggested for closing */
+(function () {
+  'use strict';
+  const UB = window.UB;
+  const U = UB.U, S = UB.S, ui = UB.ui, V = UB.V;
+  const STALE = 14 * 864e5;
+
+  V.sessions = {
+    render() {
+      const open = S.sessions();
+      const now = Date.now();
+      const fresh = open.filter((s) => now - S.lastSeen(s) <= STALE);
+      const stale = open.filter((s) => now - S.lastSeen(s) > STALE);
+      const head = '<div class="vtop"><div><h1>🗂 جلساتي</h1><div class="sub">' +
+        (open.length ? U.ar(open.length, ['جلسة واحدة مفتوحة', 'جلستان مفتوحتان', 'جلسات مفتوحة', 'جلسة مفتوحة', 'جلسة مفتوحة']) + ' · كل جلسة تحفظ مكانك وإجاباتك ووقتها' : 'كل جلسة تبدؤها تُحفظ هنا حتى تنهيها أو تغلقها') + '</div></div></div>';
+      if (!open.length) {
+        return '<div class="view">' + head + '<div class="card"><div class="empty"><div class="big">🗂</div>لا توجد جلسات مفتوحة الآن.<br>ابدأ من «الفلترة والامتحان» أو «بنك الأسئلة»؛ وإذا خرجت من جلسة قبل نهايتها تجدها هنا.</div></div></div>';
+      }
+      let html = '';
+      if (fresh.length) html += '<div class="card sesscard">' + fresh.map((s) => UB.sessRow(s)).join('') + '</div>';
+      if (stale.length) {
+        html += '<div class="sec" style="margin-top:16px"><h3>لم تفتحها منذ أكثر من أسبوعين</h3></div>' +
+          '<div class="note" style="margin:-4px 2px 8px">اقتراح فقط: تابعها، أو أغلق ما لا تحتاجه. لا يُغلق التطبيق أي جلسة وحده.</div>' +
+          '<div class="card sesscard">' + stale.map((s) => UB.sessRow(s)).join('') + '</div>';
+      }
+      if (open.length > 20) html = '<div class="banner"><span style="font-size:20px">🗂</span><div class="grow">عندك ' + U.ar(open.length, ['جلسة', 'جلستان', 'جلسات', 'جلسة', 'جلسة']) + ' مفتوحة — قد ترغب بإغلاق ما لا تحتاجه.</div></div>' + html;
+      return '<div class="view">' + head + html + '</div>';
+    },
+    act(a, el) {
+      if (a === 'sopen') { UB.SE.open(el.dataset.id); return; }
+      if (a === 'sclose') UB.askClose(el.dataset.id, () => ui.refresh());
+    },
+  };
+})();
+
+</script><script>
 /* UroBank — standalone web app mode (outside Claude).
    Progress stays in the page's storage on the device; books and snapshots in IndexedDB; offline via a
    service worker; backup files through the share sheet; optional automatic copy to a private GitHub repo. */
@@ -7001,7 +7203,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
     ui.applyTheme();
     ui.bind();
     const soon = (title) => ({ render: () => '<div class="view"><div class="vtop"><h1>' + title + '</h1></div><div class="empty"><div class="big">🛠</div>هذه الشاشة قيد البناء.</div></div>' });
-    const names = { plan: 'خطة اليوم', bank: 'بنك الأسئلة', mistakes: 'مراجعة الأخطاء', starred: 'المحفوظة', notes: 'ملاحظاتي', stats: 'الإحصائيات', library: 'المصادر والاستيراد', 'needs-review': 'بحاجة لمراجعة', prefs: 'الإعدادات' };
+    const names = { plan: 'خطة اليوم', bank: 'بنك الأسئلة', mistakes: 'مراجعة الأخطاء', starred: 'المحفوظة', notes: 'ملاحظاتي', sessions: 'جلساتي', stats: 'الإحصائيات', library: 'المصادر والاستيراد', 'needs-review': 'بحاجة لمراجعة', prefs: 'الإعدادات' };
     for (const k in names) if (!UB.V[k]) UB.V[k] = soon(names[k]);
     ui.show();
     await B.load();
