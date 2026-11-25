@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="UroBank">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F4F1EA">
-<meta name="urobank-version" content="3f4d51afcd">
+<meta name="urobank-version" content="e72e914493">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -3332,7 +3332,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
   const U = UB.U, S = UB.S, B = UB.B, ui = UB.ui;
   const SE = (UB.SE = {});
   const MODE = { practice: 'p', exam: 'e', review: 'r', plan: 'd' };
-  const MAXQ = 400;
+  const MAXQ = 10000; // a session takes any number chosen (scroll mode draws only a window of cards)
   SE.MAXQ = MAXQ;
 
   // Hero questions stay out of sessions while hidden (a session started from the Hero page keeps them)
@@ -3993,7 +3993,12 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
           return;
         case 'next': return scroll ? goCard(s, s.i + 1) : next(s);
         case 'prev': if (scroll) { goCard(s, s.i - 1); return; } if (s.i > 0) { s.i--; SE.save(s); ui.render(true); } return;
-        case 'more': ui.st.shown = (ui.st.shown || 25) + 25; ui.refresh(); return;
+        case 'more': grow(s); keepPlace(s); ui.refresh(); return;
+        case 'less': {
+          ui.st.from = Math.max(0, (ui.st.from || 0) - STEP);
+          if ((ui.st.shown || 0) - ui.st.from > SWIN) ui.st.shown = Math.max(ui.st.from + SWIN, s.i + 5);
+          keepPlace(s); ui.refresh(); return;
+        }
         case 'finish': finishSession(s); return;
         case 'hero': if (q) {
           const v = !S.info(q.id).hero;
@@ -4081,6 +4086,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
 
   /* ---------- scroll mode: every question of the session one under the other ---------- */
   const STEP = 25;
+  const SWIN = 150; // the most question cards drawn at once in scroll mode
   let saveT = null;
   function posText(s) { return 'Q ' + (s.i + 1) + ' / ' + s.qids.length; }
   // the question the student is on (for its timer, the keyboard and the header)
@@ -4135,9 +4141,14 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
     const n = s.qids.length;
     const live = SE.live(s), exam = SE.isExam(s);
     s.i = U.clamp(s.i || 0, 0, Math.max(0, n - 1));
-    if (ui.st.opened !== s.id) { ui.st.opened = s.id; ui.st.jumpTo = s.i; ui.st.tabs = {}; ui.st.shown = 0; }
+    if (ui.st.opened !== s.id) { ui.st.opened = s.id; ui.st.jumpTo = s.i; ui.st.tabs = {}; ui.st.shown = 0; ui.st.from = Math.max(0, s.i - 10); }
     if (ui.st.qid !== s.qids[s.i]) { if (live && ui.st.qid) SE.leaveQ(s); SE.enter(s, s.qids[s.i]); }
-    const shown = (ui.st.shown = Math.min(n, Math.max(ui.st.shown || 0, s.i + STEP, STEP)));
+    // big sessions: only a window of cards [from, shown) is drawn; it moves as you go (see grow/less)
+    let from = U.clamp(ui.st.from || 0, 0, Math.max(0, n - 1));
+    let shown = Math.min(n, Math.max(ui.st.shown || 0, from + 1, STEP));
+    if (s.i < from || s.i >= shown) { from = Math.max(0, s.i - 10); shown = Math.min(n, s.i + STEP); } // a jump outside it
+    ui.st.from = from;
+    ui.st.shown = shown;
     const answeredN = s.qids.filter((id) => s.ans[id]).length;
     const rem = SE.remaining(s);
     const locked = SE.locked(s);
@@ -4150,7 +4161,8 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
       '<button class="ib ens" data-a="aa" style="font-weight:700;font-size:15px" aria-label="حجم الخط والمظهر">Aa</button>' +
       '</header>';
     let cards = '';
-    for (let i = 0; i < shown; i++) cards += cardHtml(s, i);
+    if (from > 0) cards += '<div class="qmore"><button class="btn g" data-a="less">↑ الأسئلة السابقة · ' + U.nQ(from) + '</button></div>';
+    for (let i = from; i < shown; i++) cards += cardHtml(s, i);
     const endLabel = exam && live ? 'تسليم الامتحان' : s.review ? 'العودة للنتيجة' : 'إنهاء الجلسة';
     const tail = shown < n
       ? '<div class="qmore" id="qmore"><button class="btn g" data-a="more">عرض المزيد · ' + U.nQ(n - shown) + ' متبقية</button></div>'
@@ -4162,9 +4174,23 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
       '<button class="btn p" data-a="finish" style="min-width:150px">' + endLabel + '</button></footer>';
     return '<div class="study scrollmode">' + head + '<div class="qbody qscroll" data-scroll="s"><div class="qlist">' + cards + tail + '</div></div>' + foot + '</div>';
   }
+  function grow(s) {
+    ui.st.shown = Math.min(s.qids.length, (ui.st.shown || STEP) + STEP);
+    if (ui.st.shown - (ui.st.from || 0) > SWIN) ui.st.from = Math.max(ui.st.from || 0, Math.min(ui.st.shown - SWIN, Math.max(0, s.i - 5)));
+  }
+  function keepPlace(s) {
+    const box = document.querySelector('.qscroll'), el = document.getElementById('qc' + s.i);
+    ui.st.keep = box && el ? { i: s.i, off: el.getBoundingClientRect().top - box.getBoundingClientRect().top } : null;
+  }
   function setupScroll(s) {
     const box = document.querySelector('.qscroll');
     if (!box) return;
+    // after cards above were added or dropped: the card in view stays where it was on the screen
+    if (ui.st.keep) {
+      const k = ui.st.keep, el = document.getElementById('qc' + k.i);
+      ui.st.keep = null;
+      if (el) box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - k.off;
+    }
     if (ui.st.jumpTo != null) {
       const el = document.getElementById('qc' + ui.st.jumpTo);
       ui.st.jumpTo = null;
@@ -4181,7 +4207,8 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
       // load the next questions before the end is reached
       if (!growing && (ui.st.shown || 0) < s.qids.length && box.scrollTop + box.clientHeight > box.scrollHeight - 900) {
         growing = true;
-        ui.st.shown = (ui.st.shown || STEP) + STEP;
+        grow(s);
+        keepPlace(s);
         setTimeout(() => ui.refresh(), 0);
       }
     };
