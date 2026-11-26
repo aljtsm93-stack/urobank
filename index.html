@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="UroBank">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F4F1EA">
-<meta name="urobank-version" content="e72e914493">
+<meta name="urobank-version" content="412847923b">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -568,6 +568,28 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
 .sessrow .note { margin: 2px 0 6px; }
 .sessrow .sx { width: 36px; padding: 0; justify-content: center; }
 .sheet .sessrow { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+/* session numbers: answered, right, wrong, guesses, progress %, right % */
+.qstatbar { flex: none; padding: 7px 22px; border-bottom: 1px solid var(--line2); background: var(--bg); overflow-x: auto; }
+.sstats { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.qstatbar .sstats { flex-wrap: nowrap; }
+.sstats .sc { display: inline-flex; align-items: baseline; gap: 5px; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--chip); border: 1px solid var(--line2); font-size: 12px; color: var(--ink3); white-space: nowrap; line-height: 28px; }
+.sstats .sc b { font-family: var(--fe); font-size: 14px; color: var(--ink); font-weight: 700; }
+.sstats .sc b small { font-size: 11.5px; font-weight: 500; color: var(--ink3); }
+.sstats .sc i { font-style: normal; }
+.sstats .sc.ok b { color: var(--ok); }
+.sstats .sc.bad b { color: var(--bad); }
+.sstats .sc.pr { background: var(--pri2); border-color: transparent; }
+.sstats .sc.pr b { color: var(--pri); }
+.sstats .sc.ac { background: var(--okbg); border-color: transparent; }
+.sstats .sc.ac b { color: var(--ok); }
+.sstats.sm { margin-top: 6px; gap: 4px; }
+.sstats.sm .sc { height: 24px; line-height: 22px; padding: 0 8px; }
+.sstats.sm .sc b { font-size: 12.5px; }
+/* home: today's circle beside the main one */
+.htoday { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; }
+.htoday span { font-size: 12.5px; opacity: .9; }
+@media (max-width: 699px) { .htoday .ring { width: 64px !important; height: 64px !important; } .qstatbar { padding: 6px 12px; } }
+.sstats .sc b { direction: ltr; unicode-bidi: isolate; }
 
 </style>
 </head>
@@ -652,6 +674,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
     return '{' + k.map((x) => JSON.stringify(x) + ':' + U.stable(v[x])).join(',') + '}';
   };
   U.pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  U.pct1 = (a, b) => (b ? (Math.round((a / b) * 1000) / 10).toFixed(1) : '0.0'); // 55.5
   U.num = (n) => {
     try {
       return new Intl.NumberFormat('en-US').format(n);
@@ -3503,6 +3526,31 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
   };
   const KIND = { practice: '📝 تدريب', exam: '⏱ امتحان', review: '🔁 مراجعة', plan: '🗓 خطة اليوم' };
   SE.answered = (s) => s.qids.filter((id) => s.ans[id]).length;
+  // a session's numbers: answered, right, wrong, guesses, progress %, right % (right/wrong hidden in an exam not sent yet)
+  SE.stats = function (s) {
+    const N = s.qids.length;
+    let n = 0, ok = 0, bad = 0, guess = 0;
+    for (const id of s.qids) {
+      const a = s.ans[id];
+      if (!a) continue;
+      n++;
+      if (s.guess && s.guess[id]) guess++;
+      if (a.ok === 1 || a.ok === true) ok++;
+      else if (a.ok === 0 || a.ok === false) bad++;
+    }
+    const hide = SE.isExam(s) && !s.done && !s.review;
+    return { N, n, ok, bad, guess, hide, prog: U.pct1(n, N), acc: ok + bad ? U.pct1(ok, ok + bad) : null };
+  };
+  UB.sessStats = function (s, small) {
+    const t = SE.stats(s);
+    const c = (cls, val, lab, tip) => '<span class="sc' + (cls ? ' ' + cls : '') + '" title="' + tip + '"><b>' + val + '</b>' + (lab ? '<i>' + lab + '</i>' : '') + '</span>';
+    return '<div class="sstats' + (small ? ' sm' : '') + '">' +
+      c('', U.num(t.n) + '<small>/' + U.num(t.N) + '</small>', 'مُجاب', 'الأسئلة التي أجبت عليها') +
+      (t.hide ? '' : c('ok', '✓ ' + U.num(t.ok), '', 'صحيح') + c('bad', '✗ ' + U.num(t.bad), '', 'خطأ')) +
+      c('gs', '🤔 ' + U.num(t.guess), '', 'تخمين') +
+      c('pr', t.prog + '%', 'التقدم', 'نسبة ما أجبت عليه من الجلسة') +
+      (t.hide || t.acc == null ? '' : c('ac', t.acc + '%', 'الصحيح', 'نسبة الصحيح من المُجاب')) + '</div>';
+  };
   SE.label = (s) => (s.title || (s.kind === 'exam' ? 'امتحان' : 'جلسة تدريب'));
   // one row of the open-sessions list (home, «جلساتي», the "same topic" question)
   UB.sessRow = function (s, buttons) {
@@ -3511,8 +3559,8 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
     const sp = q0 ? B.eff(q0).spec : null;
     const rem = s.kind === 'exam' && s.timer && s.timer.kind !== 'none' ? ' · ⏱ باقٍ ' + U.clock(Math.max(0, s.timer.sec - (s.elapsed || 0))) : '';
     return '<div class="sessrow">' + ui.dot(sp, 40) + '<div class="grow"><b>' + U.esc(SE.label(s)) + '</b>' +
-      '<div class="note">' + (KIND[s.kind] || KIND.practice) + ' · ' + U.num(n) + '/' + U.num(N) + ' · السؤال ' + (s.i + 1) + rem + ' · آخر فتح ' + U.rel(S.lastSeen(s)) + '</div>' +
-      ui.bar(N ? U.pct(n, N) : 0) + '</div>' +
+      '<div class="note">' + (KIND[s.kind] || KIND.practice) + ' · السؤال ' + (s.i + 1) + rem + ' · آخر فتح ' + U.rel(S.lastSeen(s)) + '</div>' +
+      ui.bar(N ? U.pct(n, N) : 0) + UB.sessStats(s, true) + '</div>' +
       (buttons === false ? '' : '<button class="btn g sm sx" data-a="sclose" data-id="' + U.esc(s.id) + '" aria-label="إغلاق الجلسة" title="إغلاق">✕</button>' +
         '<button class="btn s sm" data-a="sopen" data-id="' + U.esc(s.id) + '">▶︎ تابع</button>') + '</div>';
   };
@@ -3907,7 +3955,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
       let lay = revealed ? '' : ' pre';
       if (revealed && ui.st.preQ === q.id) { lay = ' pre'; ui.st.layAnim = true; }
       ui.st.preQ = revealed ? null : q.id;
-      return '<div class="study">' + head + '<div class="qbody' + lay + '">' + qcol + ecol + '</div>' + foot + '</div>';
+      return '<div class="study">' + head + '<div class="qstatbar">' + UB.sessStats(s) + '</div><div class="qbody' + lay + '">' + qcol + ecol + '</div>' + foot + '</div>';
     },
     after() {
       const s = SE.cur();
@@ -4172,7 +4220,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
       '<div style="flex:1"></div>' +
       '<span class="hint"><span class="kbd">A–E</span> اختيار <span class="kbd">Enter</span> السؤال التالي</span>' +
       '<button class="btn p" data-a="finish" style="min-width:150px">' + endLabel + '</button></footer>';
-    return '<div class="study scrollmode">' + head + '<div class="qbody qscroll" data-scroll="s"><div class="qlist">' + cards + tail + '</div></div>' + foot + '</div>';
+    return '<div class="study scrollmode">' + head + '<div class="qstatbar">' + UB.sessStats(s) + '</div><div class="qbody qscroll" data-scroll="s"><div class="qlist">' + cards + tail + '</div></div>' + foot + '</div>';
   }
   function grow(s) {
     ui.st.shown = Math.min(s.qids.length, (ui.st.shown || STEP) + STEP);
@@ -4504,7 +4552,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
   UB.agg = function () {
     if (UB._agg && UB._agg.v === S.ver + ':' + B.ver) return UB._agg;
     const spec = {}, sub = {};
-    let total = 0, answered = 0, att = 0, okAtt = 0, active = 0, starred = 0, tSum = 0, reviewN = 0, conflictN = 0, heroN = 0, week = 0;
+    let total = 0, answered = 0, att = 0, okAtt = 0, active = 0, starred = 0, tSum = 0, reviewN = 0, conflictN = 0, heroN = 0, week = 0, todayQ = 0;
     const days = new Set();
     let today = 0;
     const t0 = U.dayStart();
@@ -4527,13 +4575,14 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
       if (i.active && !S.hidden(q.id)) active++;
       if (!i.n) continue;
       answered++; so.ans++; su.ans++;
+      let tq = false;
       for (const x of i.attempts) {
         att++; so.att++; su.att++;
         if (x[2] === 1) { okAtt++; so.ok++; su.ok++; }
         tSum += +x[3] || 0;
         const ms = x[0] * 1000;
         days.add(U.dayKey(ms));
-        if (ms >= t0) today++;
+        if (ms >= t0) { today++; if (!tq) { tq = true; todayQ++; } }
         if (ms >= w0) week++;
       }
     }
@@ -4541,7 +4590,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
     let d = Date.now();
     if (!days.has(U.dayKey(d))) d -= 864e5;
     while (days.has(U.dayKey(d))) { streak++; d -= 864e5; }
-    UB._agg = { v: S.ver + ':' + B.ver, spec, sub, total, answered, att, okAtt, acc: att ? U.pct(okAtt, att) : null, active, starred, tAvg: att ? tSum / att : 0, today, streak, reviewN, conflictN, heroN, week };
+    UB._agg = { v: S.ver + ':' + B.ver, spec, sub, total, answered, att, okAtt, acc: att ? U.pct(okAtt, att) : null, active, starred, tAvg: att ? tSum / att : 0, today, todayQ, streak, reviewN, conflictN, heroN, week };
     return UB._agg;
   };
   UB.weak = function (min = 2, n = 5) {
@@ -4629,8 +4678,11 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
         '<div class="vtop"><div><div class="sub">' + greet + ' 👋' + countdown + '</div><h1>لوحة الدراسة</h1></div>' +
         '<div class="row"><button class="ib" data-a="go" data-v="bank" aria-label="بحث">' + ui.icon('search') + '</button><button class="btn p" data-a="board">⏱ محاكاة البورد العراقي</button></div></div>' +
         '<div class="hgrid"><div class="hcol">' +
-        '<div class="hero"><div class="ring" style="width:100px;height:100px">' + ui.ring(U.pct(a.answered, a.total), '#F3C27A', 'rgba(255,255,255,.22)') + '<b style="font-size:19px;color:#fff">' + U.pct(a.answered, a.total) + '%</b></div>' +
-        '<div class="grow"><div class="hl">نسبة الإنجاز</div><div class="hv">' + U.num(a.answered) + ' <small>/ ' + U.num(a.total) + '</small></div><div class="hs">سؤال تمت الإجابة عليه' + (a.streak ? ' · 🔥 سلسلة ' + U.nDays(a.streak) : '') + ' · اليوم ' + a.today + '</div></div></div>' +
+        '<div class="hero"><div class="ring" style="width:100px;height:100px">' + ui.ring(a.total ? (a.answered / a.total) * 100 : 0, '#F3C27A', 'rgba(255,255,255,.22)') + '<b style="font-size:18px;color:#fff">' + U.pct1(a.answered, a.total) + '%</b></div>' +
+        '<div class="grow"><div class="hl">نسبة الإنجاز</div><div class="hv">' + U.num(a.answered) + ' <small>/ ' + U.num(a.total) + '</small></div><div class="hs">سؤال تمت الإجابة عليه' + (a.streak ? ' · 🔥 سلسلة ' + U.nDays(a.streak) : '') + '</div></div>' +
+        // today only: questions answered since midnight (against the daily goal when one is set)
+        '<div class="htoday"><div class="ring" style="width:84px;height:84px">' + ui.ring(pl && pl.goal ? Math.min(100, (a.todayQ / pl.goal) * 100) : a.todayQ ? 100 : 0, '#9FE3C9', 'rgba(255,255,255,.22)') + '<b style="font-size:20px;color:#fff">' + U.num(a.todayQ) + '</b></div>' +
+        '<span>اليوم' + (pl && pl.goal ? ' · من ' + U.num(pl.goal) : '') + '</span></div></div>' +
         '<div class="stats">' +
         '<div class="stat"><b>' + (a.acc == null ? '—' : a.acc + '%') + '</b><span>نسبة الصحيح</span></div>' +
         '<button class="stat" data-a="go" data-v="mistakes"><b style="color:var(--bad)">' + a.active + '</b><span>أخطاء للمراجعة</span></button>' +
@@ -5395,9 +5447,9 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
         weeks.map((w, i) => '<tr><td>' + (i === 7 ? 'هذا الأسبوع' : 'قبل ' + (7 - i) + ' أسابيع') + '</td><td class="num">' + w[0] + '</td><td class="num">' + (w[0] ? U.pct(w[1], w[0]) + '%' : '—') + '</td></tr>').join('') + '</table></details>';
       const weak = Object.entries(bySub).filter(([, v]) => v[0] >= 2).map(([id, v]) => [id, U.pct(v[1], v[0]), v[0]]).sort((a, b) => a[1] - b[1]).slice(0, 7);
       const weakHtml = weak.length ? weak.map(([id, p, n]) => meter(tx.name(id) || id, p, n, 'data-a="sub" data-v="' + esc(id) + '"')).join('') : '<div class="note">تظهر بعد محاولتين على الأقل في الموضوع خلال هذه الفترة.</div>';
-      const srcRows = Object.entries(bySrc).map(([sid, v]) => {
+      const srcRows = Object.entries(bySrc).sort((x, y) => y[1][1] / (y[1][0] || 1) - x[1][1] / (x[1][0] || 1) || y[1][0] - x[1][0]).map(([sid, v]) => {
         const s = B.sources[sid] || { name: sid };
-        return '<tr><td class="en">' + esc(s.name) + '</td><td class="num">' + v[0] + '</td><td class="num">' + U.pct(v[1], v[0]) + '%</td></tr>';
+        return '<tr><td class="en">' + esc(s.name) + '</td><td class="num">' + v[0] + '</td><td class="num">' + U.pct1(v[1], v[0]) + '%</td></tr>';
       }).join('');
       const heat = tx.specs.filter((sp) => bySpec[sp.id]).map((sp) => {
         const v = bySpec[sp.id];
