@@ -2,13 +2,13 @@
 <html lang="ar" dir="rtl" data-theme="light">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="UroBank">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F4F1EA">
-<meta name="urobank-version" content="412847923b">
+<meta name="urobank-version" content="d4d61bfd35">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -54,6 +54,8 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
+/* the page never zooms (iPad pinch-zoom moved the bars and lost the image viewer): two fingers resize the text instead (ui.js) */
+html { touch-action: pan-x pan-y; }
 body { background: var(--bg); color: var(--ink); font-family: var(--f); font-size: 15px; line-height: 1.5;
   -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
@@ -373,11 +375,21 @@ button.stat { width: 100%; }
 .navgrid button.cur { outline: 2.5px solid var(--pri); outline-offset: 1px; }
 .navgrid button.fl::after { content: '🚩'; position: absolute; top: -8px; left: -6px; font-size: 13px; }
 
-/* image viewer */
-.imgv { position: fixed; inset: 0; background: #05080a; z-index: 80; touch-action: none; overflow: hidden; }
-.imgv img { position: absolute; left: 50%; top: 50%; max-width: 96vw; max-height: 86vh; transform-origin: center center; user-select: none; -webkit-user-drag: none; }
-.imgv .bar2 { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; color: #dfe6ea; font-size: 14px; gap: 10px; z-index: 2; background: linear-gradient(#05080acc, transparent); }
-.imgv .bar2 .ib { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.2); color: #fff; }
+/* image viewer: opens fitted below its bar; the bar (and ✕) is always on top; the image cannot be lost off screen */
+.imgv { position: fixed; inset: 0; z-index: 1000; background: rgb(5, 8, 10); touch-action: none; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; animation: imgvIn .16s ease; }
+.imgv.out { opacity: 0; transition: opacity .16s ease; }
+@keyframes imgvIn { from { opacity: 0; } to { opacity: 1; } }
+.imgv img { position: absolute; left: 0; top: 0; max-width: none; max-height: none; transform-origin: 0 0; pointer-events: none; -webkit-user-drag: none; opacity: 0; }
+.imgv img.on { opacity: 1; }
+.imgv-bar { position: absolute; z-index: 3; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 10px; background: rgba(5, 8, 10, .86); color: #e8eef2; }
+.imgv-x { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 20px; border-radius: 24px; background: rgba(255, 255, 255, .18); border: 1.5px solid rgba(255, 255, 255, .4); color: #fff; font-weight: 700; font-size: 16px; }
+.imgv-x svg { width: 20px; height: 20px; }
+.imgv-cap { flex: 1; min-width: 0; font-size: 14px; color: #c5d0d6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.imgv-z { flex: none; display: flex; gap: 8px; direction: ltr; }
+.imgv-z button { width: 48px; height: 48px; border-radius: 12px; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .24); color: #fff; font-size: 22px; font-weight: 600; line-height: 1; }
+.imgv-hint { position: absolute; z-index: 3; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); transform: translateX(-50%); max-width: 92vw; background: rgba(0, 0, 0, .66); color: #e8eef2; font-size: 13px; padding: 8px 14px; border-radius: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; animation: imgvHint 3.4s ease forwards; }
+@keyframes imgvHint { 0%, 78% { opacity: 1; } 100% { opacity: 0; } }
+.imgv-err { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #e8eef2; font-size: 15px; }
 
 /* history */
 .att { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); }
@@ -520,12 +532,15 @@ mark.hl { color: #161616 !important; border-radius: 3px; padding: 1px 0; -webkit
 .hlprev > div { position: fixed; opacity: .6; border-radius: 3px; }
 .hlq { line-height: 1.95; max-height: 40vh; overflow: auto; }
 .seg .ndot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--pri); margin-inline-start: 6px; vertical-align: 2px; }
-/* «ملاحظتي»: plain text the user writes in, each line in its own direction (Arabic or English) */
+/* «ملاحظتي»: plain text, written in English, left to right (mixed directions made a mess) */
 .notesbox { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 textarea.mynotes { width: 100%; min-height: 120px; resize: none; overflow: hidden; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink);
-  font-family: var(--fe); font-size: calc(17px * var(--fs)); line-height: 1.85; unicode-bidi: plaintext; text-align: start; -webkit-user-select: text; user-select: text; }
+  font-family: var(--fe); font-size: calc(17px * var(--fs)); line-height: 1.85; direction: ltr; unicode-bidi: isolate; text-align: left; -webkit-user-select: text; user-select: text; }
 textarea.mynotes:focus { outline: none; border-color: var(--pri); box-shadow: 0 0 0 3px var(--pri2); }
-textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-size: 14.5px; }
+textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--fe); font-size: 14.5px; }
+.notesbox .nhint { direction: rtl; }
+.banner .ennote { flex: 1; min-width: 0; }
+.ennote { display: block; direction: ltr; unicode-bidi: isolate; text-align: left; white-space: pre-wrap; font-family: var(--fe); }
 .nhint { font-size: 12px; color: var(--ink3); }
 /* «ملاحظاتي» page */
 .ntlist { padding: 6px 16px 14px; }
@@ -536,7 +551,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
 .ntspec h3 { font-size: 14px; color: var(--ink2); margin: 12px 0 6px; font-weight: 600; }
 .ntq { padding: 10px 0 12px; border-bottom: 1px dashed var(--line); display: flex; flex-direction: column; gap: 8px; }
 .ntq:last-child { border-bottom: 0; }
-.nttext { white-space: pre-wrap; unicode-bidi: plaintext; text-align: start; font-family: var(--fe); font-size: calc(16px * var(--fs)); line-height: 1.85; color: var(--ink); }
+.nttext { white-space: pre-wrap; direction: ltr; unicode-bidi: isolate; text-align: left; font-family: var(--fe); font-size: calc(16px * var(--fs)); line-height: 1.85; color: var(--ink); }
 .ntacts { display: flex; gap: 14px; justify-content: flex-end; align-items: center; }
 .ntsrc, .ntedit { background: none; border: 0; color: var(--pri); font-weight: 600; font-size: 13px; padding: 2px 0; cursor: pointer; font-family: var(--f); }
 .sheet textarea.mynotes { overflow: auto; max-height: 60vh; min-height: 220px; }
@@ -552,8 +567,22 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
 .ansopt.on b { background: var(--ok); color: #fff; }
 .tag.edited { background: var(--pri2); color: var(--pri); border-color: transparent; }
 .cwarn.okv { background: var(--pri2); border-color: var(--pri3); color: var(--ink); }
-/* eye protection: a warm layer over everything (less blue light); taps go through it */
-#eyef { position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; background: rgb(255, 138, 30); mix-blend-mode: multiply; opacity: 0; transition: opacity .8s ease; }
+/* a question on the «تحتاج مراجعة» list: a reminder above it while practising (hi = the answer itself, lo = only the classification) */
+.rvban { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--warnline); background: var(--warnbg); color: var(--ink); border-radius: 14px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; line-height: 1.6; }
+.rvban .ic { flex: none; font-size: 18px; line-height: 1.35; }
+.rvban > div { min-width: 0; flex: 1; }
+.rvban b { color: var(--warn); }
+.rvban.hi { border-color: var(--badline); background: var(--badbg); }
+.rvban.hi b { color: var(--bad); }
+.rvban.lo { border-color: var(--pri3); background: var(--pri2); }
+.rvban.lo b { color: var(--pri); }
+.rvban .sm { font-size: 12.5px; color: var(--ink3); margin-top: 2px; }
+.rvban .en { margin-top: 6px; font-size: 13.5px; color: var(--ink2); }
+.rvban .rvacts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+/* eye protection: a warm layer over everything (less blue light); taps go through it.
+   The color is an inset shadow, not a background color: iPadOS Safari paints the status bar with the background
+   color of a fixed layer at the top edge (that was the orange line). Off = not in the page at all (display none). */
+#eyef { position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; display: none; background: transparent; box-shadow: inset 0 0 0 100vmax rgb(255, 138, 30); mix-blend-mode: multiply; opacity: 0; transition: opacity .8s ease; }
 .eyebox .eyestr { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12.5px; color: var(--ink3); }
 .eyebox .eyestr input[type=range] { flex: 1; max-width: 280px; accent-color: #E8892B; }
 .eyebox .eyetime { display: flex; gap: 14px; margin-top: 10px; flex-wrap: wrap; }
@@ -3202,7 +3231,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
       ui.sheet({
         cls: 'sm',
         html: sh(U.esc(o.title || '')) + (o.label ? '<div class="muted" style="margin-bottom:8px">' + U.esc(o.label) + '</div>' : '') +
-          (o.multi ? '<textarea class="inp' + (o.cls ? ' ' + o.cls : '') + '" rows="' + (o.rows || 6) + '" data-key="pv" autofocus placeholder="' + U.esc(o.placeholder || '') + '">' + U.esc(o.value || '') + '</textarea>'
+          (o.multi ? '<textarea class="inp' + (o.cls ? ' ' + o.cls : '') + '"' + (o.dir ? ' dir="' + o.dir + '"' : '') + (o.lang ? ' lang="' + o.lang + '"' : '') + ' rows="' + (o.rows || 6) + '" data-key="pv" autofocus placeholder="' + U.esc(o.placeholder || '') + '">' + U.esc(o.value || '') + '</textarea>'
             : '<input class="inp" style="width:100%" data-key="pv" autofocus value="' + U.esc(o.value || '') + '" placeholder="' + U.esc(o.placeholder || '') + '">') +
           '<div class="acts">' + (o.del ? '<button class="btn dg" data-a="del" style="margin-inline-end:auto">' + o.del + '</button>' : '') +
           '<button class="btn g" data-a="no">إلغاء</button><button class="btn p" data-a="yes">' + (o.ok || 'حفظ') + '</button></div>',
@@ -3345,6 +3374,77 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
       onAct: (a, el, e, h) => { if (a === 'go') { h.close(); ui.go(el.dataset.v); } },
     });
   };
+
+  /* ---------- pinch = text size ----------
+     The page itself never zooms (the viewport tag and this), so the header and the «السابق / التالي» bar stay
+     fixed and keep their size. Two fingers on the text make the question, the options, the explanation and the
+     notes bigger or smaller (the same setting as Aa), and what was under the fingers stays in place.
+     The image viewer has its own zoom. */
+  (function pinchText() {
+    const MIN = 0.8, MAX = 1.6;
+    const root = document.documentElement;
+    const viewer = () => !!document.querySelector('.imgv');
+    const dist = (t) => Math.max(1, Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY));
+    const q05 = (v) => Math.round(U.clamp(v, MIN, MAX) * 20) / 20;
+    let p = null, raf = 0;
+    function scroller(el) {
+      for (let n = el; n && n !== document.body && n !== root; n = n.parentElement) {
+        const o = getComputedStyle(n).overflowY;
+        if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight + 1) return n;
+      }
+      return document.scrollingElement || root;
+    }
+    function begin(t) {
+      const x = (t[0].clientX + t[1].clientX) / 2, y = (t[0].clientY + t[1].clientY) / 2;
+      const hit = document.elementFromPoint(x, y);
+      const anchor = hit && (hit.closest('p, li, .opt, .qtext, .nttext, textarea, .verdict, .qcard, .ntq') || hit);
+      p = { d: dist(t), fs: +S.pref('fs') || 1, v: null, sc: hit ? scroller(hit) : null, anchor, top: anchor ? anchor.getBoundingClientRect().top : 0 };
+    }
+    function paint() {
+      raf = 0;
+      if (!p || p.v == null) return;
+      root.style.setProperty('--fs', String(p.v));
+      if (UB.HL && UB.HL.fitNotes) UB.HL.fitNotes();
+      if (p.anchor && p.anchor.isConnected && p.sc) {
+        const dy = p.anchor.getBoundingClientRect().top - p.top;
+        if (Math.abs(dy) > 0.5) p.sc.scrollTop += dy;
+      }
+    }
+    document.addEventListener('touchstart', (e) => { if (e.touches.length === 2 && !viewer()) begin(e.touches); }, { passive: true });
+    document.addEventListener('touchmove', (e) => {
+      if (e.touches.length < 2 || viewer()) return;
+      if (e.cancelable) e.preventDefault(); // never the page zoom
+      if (!p) begin(e.touches);
+      const v = q05(p.fs * dist(e.touches) / p.d);
+      if (v !== p.v && !(p.v == null && v === q05(p.fs))) { p.v = v; if (!raf) raf = requestAnimationFrame(paint); }
+    }, { passive: false });
+    const end = (e) => {
+      if (!p || e.touches.length >= 2) return;
+      if (raf) { cancelAnimationFrame(raf); paint(); }
+      const v = p.v;
+      p = null;
+      if (v != null && v !== (+S.pref('fs') || 1)) {
+        S.setPref('fs', v);
+        ui.toast('حجم الخط ' + Math.round(v * 100) + '٪', '', 1200);
+      }
+    };
+    document.addEventListener('touchend', end);
+    document.addEventListener('touchcancel', end);
+    // Safari's own pinch of the page: off
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach((n) => document.addEventListener(n, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }));
+    // a trackpad pinch on a computer comes as ctrl + wheel
+    let wt = null, acc = null;
+    window.addEventListener('wheel', (e) => {
+      if (!e.ctrlKey || viewer()) return;
+      e.preventDefault();
+      if (acc == null) acc = +S.pref('fs') || 1;
+      acc = U.clamp(acc * Math.exp(-e.deltaY / 250), MIN, MAX);
+      const v = q05(acc);
+      root.style.setProperty('--fs', String(v));
+      clearTimeout(wt);
+      wt = setTimeout(() => { acc = null; if (v !== (+S.pref('fs') || 1)) S.setPref('fs', v); }, 350);
+    }, { passive: false });
+  })();
 })();
 
 </script><script>
@@ -3771,9 +3871,34 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
     }
     t.push('<span class="tag">' + q.words + ' words</span>');
     if (B.isDemo(q)) t.push('<span class="tag warn">تجريبي</span>');
-    if (B.status(q) === 'review') t.push('<span class="tag warn">تصنيف غير مؤكد</span>');
     if (B.ansEdited(q)) t.push('<span class="tag edited" title="عدّلتَ الإجابة الصحيحة لهذا السؤال">✏️ إجابة معدّلة</span>');
     return '<div class="qtags">' + t.join('') + '</div>';
+  }
+
+  // a question on the «تحتاج مراجعة» list: a reminder above it while practising (not in a running exam).
+  // Before answering only why (never a letter); after answering the reviewer's note, «✓ راجعته» and «✏️ تصحيح».
+  const REVIEW_NOTE = (r) => /^(source review|reviewer note|review note)/i.test(String(r)) || /ملاحظة/.test(String(r));
+  function reviewHtml(s, q, revealed, qi) {
+    if (!q || B.status(q) === 'ok' || (SE.isExam(s) && SE.live(s))) return '';
+    const e = B.eff(q);
+    const why = [];
+    let lv = ''; // '' amber · 'hi' about the answer itself · 'lo' only the classification
+    if (q.status === 'incomplete') { why.push(!q.expl ? 'لا يوجد شرح لهذا السؤال' : 'الإجابة الصحيحة غير محددة في الملف'); lv = 'hi'; }
+    if (q.conflict) { why.push('الجواب في المفتاح قد يخالف الشرح'); lv = 'hi'; }
+    const note = q.conflict ? '' : (q.refs || []).find(REVIEW_NOTE) || ''; // a conflict's note is in the red box of the explanation
+    if (note) why.push('عليه ملاحظة من المراجعة');
+    const cls = q.conf < 0.75 || !e.spec;
+    if (cls) why.push('تصنيفه غير مؤكد');
+    if (!why.length) why.push('ملف المصدر علّمه للمراجعة');
+    const clsOnly = cls && why.length === 1;
+    if (clsOnly) lv = 'lo';
+    const qa = qiAttr(qi);
+    const body = revealed
+      ? (note ? '<div class="en">' + esc(note) + '</div>' : '') +
+        '<div class="rvacts"><button class="btn s sm" data-a="rvok"' + qa + '>✓ ' + (clsOnly ? 'التصنيف صحيح' : 'راجعته') + '</button>' +
+        '<button class="btn g sm" data-a="edit"' + qa + '>✏️ ' + (clsOnly ? 'تعديل التصنيف' : 'تصحيح الجواب') + '</button></div>'
+      : '<div class="sm">' + (clsOnly ? 'لا يخص الجواب — راجع التصنيف بعد الإجابة' : 'أجب أولًا ثم انتبه للشرح — التفاصيل بعد الإجابة') + '</div>';
+    return '<div class="rvban' + (lv ? ' ' + lv : '') + '"><span class="ic">' + (clsOnly ? '🏷️' : '⚠️') + '</span><div><b>يحتاج مراجعة</b> · ' + why.join(' · ') + body + '</div></div>';
   }
 
   const showPrev = (s, q) => s.disp === 'full' || !!(ui.st.showPrev && ui.st.showPrev[q.id]);
@@ -3927,7 +4052,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
       const a = s.ans[q.id];
       const revealed = exam ? !!s.done : !!a || !!s.done;
       const inf = S.info(q.id);
-      const qcol = '<section class="qcol" data-scroll="q">' + tagsHtml(s, q) + priorBadges(s, q, revealed) +
+      const qcol = '<section class="qcol" data-scroll="q">' + reviewHtml(s, q, revealed) + tagsHtml(s, q) + priorBadges(s, q, revealed) +
         '<div class="qtext en">' + esc(q.stem) + '</div>' + imgsHtml(q, 'stem') + optionsHtml(s, q, revealed) +
         (!revealed && live && S.pref('askConf') ? '<div class="guess"><button class="chip' + (s.guess[q.id] ? ' inc' : '') + '" data-a="guess">🤔 أخمّن</button><span>علّمها إن لم تكن متأكدًا — الإجابة الصحيحة بالتخمين تبقى في المراجعة</span></div>' : '') +
         (exam && live && a ? '<div class="note" style="margin-top:10px">حُفظت إجابتك · تستطيع تغييرها حتى التسليم</div>' : '') +
@@ -4076,6 +4201,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
         case 'hlc': ui.st.hlColor = ui.st.hlColor === el.dataset.v ? '' : el.dataset.v; UB.HL.cancel(); ui.refresh(); return;
         case 'hlmark': { const box = el.closest('.hlbox'); if (box) UB.HL.menu(box.dataset.q, +el.dataset.h); return; }
         case 'edit': if (q) UB.editQuestion(q, () => ui.refresh(), SE.order(s, q)); return;
+        case 'rvok': if (q) { S.setReviewed(q.id, true); UB._agg = null; ui.toast('✓ تمت المراجعة — خرج من قائمة «تحتاج مراجعة»', 'ok'); ui.refresh(); } return;
         case 'hist':
           if (!q) return;
           if (SE.locked(s)) { ui.toast('🔒 "سجلي" مقفل أثناء الامتحان المؤقت حتى التسليم'); return; }
@@ -4176,7 +4302,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
       '<button class="ib" data-a="edit"' + qa + ' title="تعديل الإجابة الصحيحة أو التصنيف" aria-label="تعديل">' + ui.icon('edit') + '</button></div>';
     return '<article class="qcard' + (revealed ? ' done' : '') + (a && !revealed ? ' picked' : '') + '" id="qc' + i + '" data-qi="' + i + '">' +
       '<div class="qcard-h"><span class="qn ens">Q ' + (i + 1) + '</span>' + tools + '</div>' +
-      tagsHtml(s, q) + priorBadges(s, q, revealed, i) +
+      reviewHtml(s, q, revealed, i) + tagsHtml(s, q) + priorBadges(s, q, revealed, i) +
       '<div class="qtext en">' + esc(q.stem) + '</div>' + imgsHtml(q, 'stem') + optionsHtml(s, q, revealed, i) +
       (!revealed && live && S.pref('askConf') ? '<div class="guess"><button class="chip' + (s.guess[q.id] ? ' inc' : '') + '" data-a="guess"' + qa + '>🤔 أخمّن</button><span>علّمها إن لم تكن متأكدًا</span></div>' : '') +
       (exam && live && a ? '<div class="note" style="margin-top:10px">حُفظت إجابتك · تستطيع تغييرها حتى التسليم</div>' : '') +
@@ -4333,7 +4459,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
       (inf.active ? '<span class="tag warn">في قائمة الأخطاء</span>' : '') + (inf.due && inf.wrong ? '<span class="tag">المراجعة القادمة: ' + U.date(inf.due) + '</span>' : '') + '</div>' : '';
     ui.sheet({
       cls: 'sm',
-      html: ui.sh('🕘 سجل هذا السؤال') + summary + '<div>' + rows + '</div>' + (inf.note ? '<div class="banner info" style="margin-top:12px">📝 ' + esc(inf.note) + '</div>' : '') +
+      html: ui.sh('🕘 سجل هذا السؤال') + summary + '<div>' + rows + '</div>' + (inf.note ? '<div class="banner info" style="margin-top:12px">📝 <span class="ennote">' + esc(inf.note) + '</span></div>' : '') +
         '<div class="acts"><button class="btn g" data-a="note">📝 ملاحظتي على السؤال</button><button class="btn p" data-a="close">إغلاق</button></div>',
       onAct: (a, el, e, h) => { if (a === 'note') { h.close(); UB.noteSheet(q, () => ui.refresh()); } },
     });
@@ -4341,7 +4467,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
 
   UB.noteSheet = async function (q, done) {
     const cur = S.info(q.id).note;
-    const v = await ui.prompt({ title: '📝 ملاحظتي على السؤال', value: cur, multi: true, cls: 'mynotes', rows: 10, placeholder: 'اكتب ملاحظة تظهر لك كلما رجعت لهذا السؤال…', del: cur ? 'حذف الملاحظة' : '' });
+    const v = await ui.prompt({ title: '📝 ملاحظتي على السؤال', value: cur, multi: true, cls: 'mynotes', rows: 10, dir: 'ltr', lang: 'en', placeholder: 'Write a note… it shows whenever you come back to this question', del: cur ? 'حذف الملاحظة' : '' });
     if (v === null) return;
     S.setNote(q.id, v);
     ui.toast(v ? 'حُفظت الملاحظة' : 'حُذفت الملاحظة');
@@ -4478,57 +4604,164 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
     });
   };
 
-  /* ---------- image viewer (pinch / drag / double-tap) ---------- */
+  /* ---------- image viewer ----------
+     Opens fitted to the screen, below its bar; the bar with ✕ is always above the image. A tap outside the image,
+     a swipe down (not zoomed), pinching it small, Esc, or leaving the page also close it. Two fingers, a double tap,
+     + and − zoom; the image can never be dragged off the screen. */
   UB.viewImage = function (src, cap) {
+    const prev = document.querySelector('.imgv');
+    if (prev && prev._close) prev._close(true);
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     const el = document.createElement('div');
     el.className = 'imgv';
-    el.innerHTML = '<div class="bar2"><span>' + esc(cap || '') + '</span><div class="row"><button class="ib" data-z="-">−</button><button class="ib" data-z="+">+</button><button class="ib" data-z="x" aria-label="إغلاق">' + ui.icon('close') + '</button></div></div><img src="' + esc(src) + '" alt="">';
+    el.setAttribute('role', 'dialog');
+    el.innerHTML = '<img alt="" draggable="false">' +
+      '<div class="imgv-bar"><button class="imgv-x" data-z="x" aria-label="إغلاق">' + ui.icon('close') + '<span>إغلاق</span></button>' +
+      '<span class="imgv-cap">' + esc(cap || '') + '</span>' +
+      '<div class="imgv-z"><button data-z="-" aria-label="تصغير">−</button><button data-z="0" aria-label="ملء الشاشة">⤢</button><button data-z="+" aria-label="تكبير">+</button></div></div>' +
+      '<div class="imgv-hint">اضغط خارج الصورة أو اسحبها للأسفل للإغلاق · إصبعان أو ضغطتان للتكبير</div>';
     document.body.appendChild(el);
     const img = el.querySelector('img');
-    let sc = 1, tx = 0, ty = 0;
-    const apply = () => (img.style.transform = 'translate(calc(-50% + ' + tx + 'px), calc(-50% + ' + ty + 'px)) scale(' + sc + ')');
-    apply();
-    const pts = new Map();
-    let start = null;
+    const bar = el.querySelector('.imgv-bar');
+    const MAXS = 5;
+    let nw = 0, nh = 0, bw = 0, bh = 0, area = null;
+    let s = 1, x = 0, y = 0; // scale (1 = fitted) and the image's top-left corner on the screen
+    const put = (anim) => {
+      img.style.transition = anim ? 'transform .22s ease' : 'none';
+      img.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(' + s.toFixed(4) + ')';
+    };
+    const mid = () => ({ cx: area.x + area.w / 2, cy: area.y + area.h / 2 });
+    // smaller than the area: centred; bigger: its edges may not come inside the area (so it is never lost)
+    function clampXY() {
+      const w = bw * s, h = bh * s, c = mid();
+      x = w <= area.w ? c.cx - w / 2 : U.clamp(x, area.x + area.w - w, area.x);
+      y = h <= area.h ? c.cy - h / 2 : U.clamp(y, area.y + area.h - h, area.y);
+    }
+    function fit() {
+      if (!nw || !nh) return;
+      const top = bar.getBoundingClientRect().bottom;
+      area = { x: 8, y: top + 8, w: Math.max(40, window.innerWidth - 16), h: Math.max(40, window.innerHeight - top - 16) };
+      const k = Math.min(area.w / nw, area.h / nh, 3);
+      bw = nw * k; bh = nh * k;
+      img.style.width = bw + 'px';
+      img.style.height = bh + 'px';
+      s = 1; clampXY(); put(false);
+      img.classList.add('on');
+    }
+    function zoomAt(fx, fy, ns, anim) {
+      ns = U.clamp(ns, 1, MAXS);
+      x = fx - (fx - x) * ns / s;
+      y = fy - (fy - y) * ns / s;
+      s = ns; clampXY(); put(anim);
+    }
+    const reset = () => { s = 1; clampXY(); put(true); };
+    const onImage = (px, py) => px >= x && px <= x + bw * s && py >= y && py <= y + bh * s;
+    function settle() { s = U.clamp(s, 1, MAXS); clampXY(); el.style.background = ''; put(true); }
+
+    // one finger: drag (fitted: swipe down to close) · two: pinch · a short still touch: a tap
+    const P = new Map();
+    let g = null, tap = null, lastTap = null, tapT = null;
+    const two = () => { const v = [...P.values()]; return { d: Math.max(1, Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y)), mx: (v[0].x + v[1].x) / 2, my: (v[0].y + v[1].y) / 2 }; };
+    const startOne = () => { const v = [...P.values()][0]; g = { k: 1, px: v.x, py: v.y, x0: x, y0: y, swipe: s <= 1.01, t: Date.now() }; };
+    const startTwo = () => { const m = two(); g = { k: 2, d0: m.d, mx0: m.mx, my0: m.my, s0: s, x0: x, y0: y }; };
     el.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button')) return;
-      el.setPointerCapture(e.pointerId);
-      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      start = { sc, tx, ty, pts: new Map(pts) };
+      if (e.target.closest('button, .imgv-bar') || !area) return;
+      e.preventDefault();
+      try { el.setPointerCapture(e.pointerId); } catch (_) { /* not everywhere */ }
+      P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (P.size === 1) { tap = { x: e.clientX, y: e.clientY, t: Date.now(), moved: false }; startOne(); }
+      else { tap = null; if (P.size === 2) startTwo(); }
     });
     el.addEventListener('pointermove', (e) => {
-      if (!pts.has(e.pointerId) || !start) return;
-      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      const cur = [...pts.values()], st0 = [...start.pts.values()];
-      if (cur.length >= 2 && st0.length >= 2) {
-        const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-        sc = U.clamp(start.sc * (d(cur[0], cur[1]) / Math.max(1, d(st0[0], st0[1]))), 1, 6);
-      } else if (cur.length === 1 && st0.length === 1) {
-        tx = start.tx + (cur[0].x - st0[0].x);
-        ty = start.ty + (cur[0].y - st0[0].y);
+      if (!P.has(e.pointerId) || !g) return;
+      P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 10) tap.moved = true;
+      if (g.k === 2 && P.size >= 2) {
+        const m = two();
+        const ns = U.clamp(g.s0 * m.d / g.d0, 0.4, MAXS * 1.25);
+        x = m.mx - (g.mx0 - g.x0) * ns / g.s0;
+        y = m.my - (g.my0 - g.y0) * ns / g.s0;
+        s = ns;
+        el.style.background = s < 1 ? 'rgba(5,8,10,' + Math.max(0.35, s).toFixed(2) + ')' : '';
+        put(false);
+      } else if (g.k === 1 && P.size === 1) {
+        const dx = e.clientX - g.px, dy = e.clientY - g.py;
+        if (g.swipe) { x = g.x0 + dx * 0.25; y = g.y0 + dy; el.style.background = 'rgba(5,8,10,' + Math.max(0.3, 1 - Math.abs(dy) / 500).toFixed(2) + ')'; }
+        else { x = g.x0 + dx; y = g.y0 + dy; }
+        put(false);
       }
-      apply();
     });
-    const up = (e) => { pts.delete(e.pointerId); start = pts.size ? { sc, tx, ty, pts: new Map(pts) } : null; if (sc <= 1.01) { tx = 0; ty = 0; sc = 1; apply(); } };
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    let lastTap = 0;
-    el.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-z]');
-      if (b) {
-        if (b.dataset.z === 'x') { el.remove(); return; }
-        sc = U.clamp(sc * (b.dataset.z === '+' ? 1.4 : 1 / 1.4), 1, 6);
-        if (sc === 1) { tx = 0; ty = 0; }
-        apply();
+    function onTap(px, py) {
+      const now = Date.now();
+      if (lastTap && now - lastTap.t < 320 && Math.hypot(px - lastTap.x, py - lastTap.y) < 40) { // double tap
+        clearTimeout(tapT); lastTap = null;
+        if (s > 1.05) reset(); else zoomAt(px, py, 2.5, true);
         return;
       }
-      const now = Date.now();
-      if (now - lastTap < 320) { sc = sc > 1 ? 1 : 2.4; tx = 0; ty = 0; apply(); }
-      lastTap = now;
+      lastTap = { t: now, x: px, y: py };
+      clearTimeout(tapT);
+      tapT = setTimeout(() => { lastTap = null; if (!onImage(px, py)) close(); }, 320); // one tap outside the image
+    }
+    function up(e) {
+      if (!P.has(e.pointerId)) return;
+      const pt = P.get(e.pointerId);
+      P.delete(e.pointerId);
+      if (!g) return;
+      if (g.k === 2) {
+        if (P.size === 1) { startOne(); g.swipe = false; g.pinched = true; } // the finger that is left keeps moving it
+        else if (!P.size) { g = null; if (s < 0.8) close(); else settle(); }
+        return;
+      }
+      const dy = pt.y - g.py, dt = Math.max(1, Date.now() - g.t), wasSwipe = g.swipe, pinched = g.pinched;
+      g = null;
+      if (pinched) { tap = null; if (s < 0.8) close(); else settle(); return; } // pinched small (fingers lift one by one): close
+      if (tap && !tap.moved && Date.now() - tap.t < 350) { const t0 = tap; tap = null; settle(); onTap(t0.x, t0.y); return; }
+      tap = null;
+      if (wasSwipe && (Math.abs(dy) > 120 || (Math.abs(dy) > 40 && Math.abs(dy) / dt > 0.6))) { close(); return; }
+      settle();
+    }
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-z]');
+      if (!b) return;
+      const z = b.dataset.z;
+      if (z === 'x') { close(); return; }
+      if (!area) return;
+      const c = mid();
+      if (z === '0') reset();
+      else zoomAt(c.cx, c.cy, s * (z === '+' ? 1.6 : 1 / 1.6), true);
     });
-    el.addEventListener('wheel', (e) => { e.preventDefault(); sc = U.clamp(sc * (e.deltaY < 0 ? 1.1 : 0.9), 1, 6); apply(); }, { passive: false });
-    const onKey = (e) => { if (e.key === 'Escape') { el.remove(); document.removeEventListener('keydown', onKey, true); e.stopPropagation(); } };
+    el.addEventListener('wheel', (e) => { e.preventDefault(); if (area) zoomAt(e.clientX, e.clientY, s * Math.exp(-e.deltaY / 300), false); }, { passive: false });
+    const onKey = (e) => {
+      e.stopImmediatePropagation(); // A–E / Enter must not answer the question behind it
+      if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); close(); return; }
+      if (!area) return;
+      const c = mid();
+      if (e.key === '+' || e.key === '=') zoomAt(c.cx, c.cy, s * 1.6, true);
+      else if (e.key === '-' || e.key === '_') zoomAt(c.cx, c.cy, s / 1.6, true);
+      else if (e.key === '0') reset();
+    };
+    const onResize = () => fit();
+    const onHash = () => close(true);
+    function close(now) {
+      if (el._closed) return;
+      el._closed = true;
+      clearTimeout(tapT);
+      document.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('hashchange', onHash);
+      if (now === true) { el.remove(); return; }
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 170);
+    }
+    el._close = close;
     document.addEventListener('keydown', onKey, true);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('hashchange', onHash);
+    img.addEventListener('load', () => { nw = img.naturalWidth; nh = img.naturalHeight; fit(); });
+    img.addEventListener('error', () => el.insertAdjacentHTML('beforeend', '<div class="imgv-err">تعذّر فتح الصورة</div>'));
+    img.src = src;
   };
 
   document.addEventListener('visibilitychange', () => {
@@ -5186,7 +5419,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
       ui.st.srList = list;
       const rows = list.map((q, idx) => {
         const i = S.info(q.id);
-        return ui.qRow(q, i.note ? '<div class="banner info" style="margin:8px 0 0;padding:8px 12px;font-size:13.5px">📝 ' + esc(i.note) + '</div>' : '', 'data-a="open" data-i="' + idx + '"');
+        return ui.qRow(q, i.note ? '<div class="banner info" style="margin:8px 0 0;padding:8px 12px;font-size:13.5px">📝 <span class="ennote">' + esc(i.note) + '</span></div>' : '', 'data-a="open" data-i="' + idx + '"');
       }).join('');
       const tabs = [['star', '⭐ المحفوظة', sets.star.length], ['note', '📝 عليها ملاحظة', sets.note.length], ['flag', '🚩 المعلَّمة', sets.flag.length]];
       return '<div class="view"><div class="vtop"><div><h1>المحفوظة</h1><div class="sub">الأسئلة التي حفظتها أو كتبت عليها ملاحظة أو علّمتها</div></div>' +
@@ -6449,9 +6682,9 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
   });
   HL.notesHtml = function (q) {
     const note = S.info(q.id).note || '';
-    return '<div class="notesbox"><textarea class="mynotes" data-i="mynote" data-q="' + esc(q.id) + '" data-key="mynote-' + esc(q.id) + '" rows="4" spellcheck="false" ' +
-      'placeholder="اكتب ملاحظاتك هنا… والجمل التي تظلّلها في «الشرح الكامل» تُضاف هنا تلقائيًا">' + esc(note) + '</textarea>' +
-      '<div class="nhint">تُحفظ تلقائيًا · تستطيع التعديل والحذف والإضافة كما تشاء</div></div>';
+    return '<div class="notesbox"><textarea class="mynotes" data-i="mynote" data-q="' + esc(q.id) + '" data-key="mynote-' + esc(q.id) + '" rows="4" spellcheck="false" dir="ltr" lang="en" autocapitalize="sentences" ' +
+      'placeholder="Write your notes here… sentences you highlight in the full explanation are added here automatically">' + esc(note) + '</textarea>' +
+      '<div class="nhint">بالإنجليزية من اليسار لليمين · تُحفظ تلقائيًا · تستطيع التعديل والحذف والإضافة كما تشاء</div></div>';
   };
 
   /* ---------- drawing the explanation ---------- */
@@ -6746,7 +6979,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
   EYE.active = () => { const c = get(); return c.mode === 'on' || (c.mode === 'auto' && EYE.inSpan(new Date(), c.from, c.to)); };
   EYE.alpha = (str) => 0.06 + 0.34 * (U.clamp(+str, 0, 100) / 100);
 
-  let layer = null;
+  let layer = null, hideT = null;
   EYE.apply = function (str) {
     if (!document.body) return;
     if (!layer) {
@@ -6756,7 +6989,15 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--f); font-
       document.body.appendChild(layer);
     }
     const on = EYE.active();
-    layer.style.opacity = on ? EYE.alpha(str != null ? str : get().str).toFixed(3) : '0';
+    clearTimeout(hideT);
+    if (on) {
+      if (layer.style.display !== 'block') { layer.style.display = 'block'; void layer.offsetWidth; } // shown first, then it fades in
+      layer.style.opacity = EYE.alpha(str != null ? str : get().str).toFixed(3);
+    } else {
+      layer.style.opacity = '0';
+      // after the fade: out of the page, so nothing of it is left at the top edge
+      if (layer.style.display === 'block') hideT = setTimeout(() => { if (layer.style.opacity === '0') layer.style.display = 'none'; }, 850);
+    }
     document.documentElement.classList.toggle('eyeon', on);
   };
   // the clock: look each minute, and whenever the app comes back to the screen
