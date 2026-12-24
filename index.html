@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="UroBank">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F4F1EA">
-<meta name="urobank-version" content="90fc9e81a5">
+<meta name="urobank-version" content="cbc219a767">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -562,6 +562,12 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--fe); font
 .ntspec h2 .sdot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
 .ntspec h2 .n { font-size: 12.5px; font-weight: 500; color: var(--ink3); margin-inline-start: auto; }
 .ntspec h3 { font-size: 14px; color: var(--ink2); margin: 12px 0 6px; font-weight: 600; }
+.npgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.npv { text-align: center; }
+.npc { background: #fff; border: 1px solid var(--line); border-radius: 6px; aspect-ratio: 595 / 842; max-height: 52vh; margin: 0 auto; overflow: hidden; }
+.npc canvas { display: block; width: 100%; height: 100%; }
+.npn { justify-content: center; margin-top: 8px; gap: 12px; align-items: center; direction: ltr; }
+@media (max-width: 699px) { .npgrid { grid-template-columns: 1fr; } .npc { max-height: 44vh; } }
 .ntq { padding: 10px 0 12px; border-bottom: 1px dashed var(--line); display: flex; flex-direction: column; gap: 8px; }
 .ntq:last-child { border-bottom: 0; }
 .nttext { white-space: pre-wrap; direction: ltr; unicode-bidi: isolate; text-align: left; font-family: var(--fe); font-size: calc(16px * var(--fs)); line-height: 1.85; color: var(--ink); }
@@ -6933,6 +6939,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--fe); font
       const topicRank = (sp, id) => { if (id === NONE) return -1; const s = tx.get(sp); const i = s ? s.topics.findIndex((x) => x.id === id) : -1; return i < 0 ? 998 : i; };
       rows.sort((a, b) => specRank(a.spec) - specRank(b.spec) || topicRank(a.spec, a.topic) - topicRank(b.spec, b.topic) || a.q.order.localeCompare(b.q.order));
       ui.st.ntList = rows.map((r) => r.q.id);
+      ui.st.ntRows = rows;
 
       let body = '';
       let sp0 = null, tp0 = null;
@@ -6957,7 +6964,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--fe); font
       if (sp0 !== null) body += '</div></section>';
 
       return '<div class="view"><div class="vtop"><div><h1>📝 ملاحظاتي</h1><div class="sub">ملاحظات كل الأسئلة، مرتّبة حسب التخصص ثم الموضوع</div></div>' +
-        '<button class="btn p" data-a="start"' + (rows.length ? '' : ' disabled') + '>📖 تدرّب على أسئلتها</button></div>' +
+        '<div class="row">' + (UB.PWA ? '<button class="btn s" data-a="pdf"' + (rows.length ? '' : ' disabled') + '>⬇︎ ملف PDF</button>' : '') + '<button class="btn p" data-a="start"' + (rows.length ? '' : ' disabled') + '>📖 تدرّب على أسئلتها</button></div></div>' +
         (rows.length
           ? '<div class="card ntlist">' + body + '</div>'
           : '<div class="card"><div class="empty"><div class="big">🖍</div>لا توجد ملاحظات بعد.<br>أثناء حل الأسئلة افتح «📖 الشرح الكامل»، اختر لونًا، ثم مرّر إصبعك على الجملة؛ فتُضاف إلى «ملاحظتي» وتظهر هنا. وتستطيع الكتابة في «ملاحظتي» مباشرة.</div></div>') +
@@ -6966,6 +6973,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--fe); font
     },
     act(a, el) {
       const ids = ui.st.ntList || [];
+      if (a === 'pdf') { UB.NP.open(ui.st.ntRows); return; }
       if (a === 'edit') { const q = B.byId[el.dataset.id]; if (q) UB.noteSheet(q, () => ui.refresh()); return; }
       if (a === 'open') { const i = ids.indexOf(el.dataset.id); UB.startList(ids, 'ملاحظاتي', 'practice', Math.max(0, i)); return; }
       if (a === 'start' && ids.length) UB.startSheet({ qids: ids, title: 'ملاحظاتي', kind: 'practice' });
@@ -7718,12 +7726,108 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--fe); font
     }
     return p;
   }
+  UB.booksCode = load; // the page writer in it also makes the PDF of «ملاحظاتي»
   UB.openBooks = () => load().then(() => window.UBK.open()).catch((e) => { console.warn(e); ui.toast('تعذّر فتح القسم. اتصل بالإنترنت مرة واحدة ثم أعد المحاولة.', 'bad', 5000); });
   document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-bk]')) UB.openBooks(); });
   // kept on the device in the background, so the section opens without internet the first time too
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     setTimeout(() => navigator.serviceWorker.ready.then((r) => { if (r.active) r.active.postMessage('keep-all'); }).catch(() => {}), 5000);
   }
+})();
+</script><script>
+/* UroBank — «ملاحظاتي» as a PDF: specialty, then topic, then each question's notes, with a contents page.
+   The page writer is the one in books.js; nothing else of that section is opened or touched. */
+(function () {
+  'use strict';
+  const UB = window.UB;
+  const U = UB.U, S = UB.S, B = UB.B, ui = UB.ui, tx = UB.tx;
+  const esc = U.esc;
+  const NONE = '~';
+  const N = (UB.NP = {});
+  const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+  // rows as the page shows them -> headings and points
+  N.input = function (rows, o) {
+    const mains = [];
+    let m = null, sp = null, s = null, tp = null;
+    for (const r of rows) {
+      if (o.spec && r.spec !== o.spec) continue;
+      if (r.spec !== sp) { m = { t: r.spec === NONE ? 'Not classified' : tx.name(r.spec), c: r.spec === NONE ? '#64748B' : tx.color(r.spec), kids: [], subs: [] }; mains.push(m); sp = r.spec; tp = null; s = null; }
+      if (r.topic !== tp) { s = null; if (r.topic !== NONE) { s = { t: tx.name(r.topic), kids: [] }; m.subs.push(s); } tp = r.topic; }
+      const k = (s || m).kids, q = r.q;
+      k.push({ k: 'ref', t: B.srcLabel(q) });
+      if (o.stem) { const a = B.ansOf(q); k.push({ k: 'q', t: q.stem }); if (a) k.push({ k: 'dose', t: 'Answer: ' + a + '. ' + B.optText(q, a) }); }
+      for (const l of r.note.split(/\n+/)) { const t = l.replace(/^\s*[•●▪■◦*–-]\s+/, '').trim(); if (t) k.push({ k: 'note', t }); }
+    }
+    const d = new Date();
+    return { title: 'My Notes', author: '', date: d.getDate() + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear(), size: o.size, flow: true, colors: { h1: '#0F5C63', h2: '#475569', note: '#F2BE0C', dose: '#2A9B58' }, bg: { h1: '#E3F0F0', h2: '#EEF2F6' }, mains };
+  };
+
+  N.open = function (rows) {
+    if (!rows || !rows.length) return;
+    const st = { spec: '', stem: false, size: 0, run: 0, file: null, pages: 0, page: 1, doc: null, err: '' };
+    const specs = [...new Set(rows.map((r) => r.spec))];
+    const count = () => rows.filter((r) => !st.spec || r.spec === st.spec).length;
+    const html = () => ui.sh('⬇︎ ملاحظاتي كملف PDF', 'مرتبة حسب التخصص ثم الموضوع، مع فهرس') +
+      '<div class="npgrid"><div><div class="card pad"><div class="lbl" style="margin-top:0">التخصص</div><select class="inp" data-c="spec" style="width:100%"><option value="">كل التخصصات (' + rows.length + ')</option>' +
+      specs.map((id) => '<option value="' + id + '"' + (st.spec === id ? ' selected' : '') + '>' + esc(id === NONE ? 'غير مصنّف' : tx.name(id)) + ' (' + rows.filter((r) => r.spec === id).length + ')</option>').join('') + '</select>' +
+      '<div class="lbl">حجم الخط</div><div class="seg">' + [[-2, 'صغير'], [0, 'عادي'], [2, 'كبير']].map(([v, l]) => '<button class="' + (st.size === v ? 'on' : '') + '" data-a="size" data-v="' + v + '">' + l + '</button>').join('') + '</div>' +
+      '<div style="margin-top:8px">' + ui.switchRow('stem', 'مع نص السؤال والجواب', 'يظهر السؤال وجوابه الصحيح فوق ملاحظاته', st.stem) + '</div></div>' +
+      '<div class="note" style="margin-top:10px">' + (st.err || (st.file ? U.nQ(count()) + ' فيها ملاحظات · ' + U.ar(st.pages, ['صفحة واحدة', 'صفحتان', 'صفحات', 'صفحة', 'صفحة']) : 'جارٍ إنشاء الملف…')) + '</div></div>' +
+      '<div class="npv"><div class="npc"></div><div class="row npn"><button class="btn g sm" data-a="pv" data-d="-1"' + (st.page > 1 && st.doc ? '' : ' disabled') + ' aria-label="الصفحة السابقة">‹</button><span class="ens">' + (st.doc ? st.page + ' / ' + st.pages : '…') + '</span><button class="btn g sm" data-a="pv" data-d="1"' + (st.doc && st.page < st.pages ? '' : ' disabled') + ' aria-label="الصفحة التالية">›</button></div></div></div>' +
+      '<div class="acts"><button class="btn g" data-a="close">إلغاء</button><button class="btn p" data-a="send"' + (st.file ? '' : ' disabled') + '>مشاركة / حفظ</button></div>';
+    const h = ui.sheet({
+      cls: 'lg', html: html(),
+      onAct: async (a, el) => {
+        if (a === 'size') { st.size = +el.dataset.v; make(); }
+        else if (a === 'sw') { st.stem = !st.stem; make(); }
+        else if (a === 'pv') { st.page = U.clamp(st.page + +el.dataset.d, 1, st.pages); draw(); }
+        else if (a === 'send' && st.file) {
+          const r = await window.UBK.share(st.file, true); // the file is ready before the tap
+          if (r === 'ok') { h.close(); ui.toast('✓ ملف ملاحظاتك جاهز', 'ok'); } else if (r === 'again') ui.toast('اضغط مرة أخرى');
+        }
+      },
+      onChange: (k, el) => { if (k === 'spec') { st.spec = el.value; make(); } },
+      onClose: () => { st.run++; if (st.doc) st.doc.destroy(); },
+    });
+    let cv = null;
+    const upd = () => { if (!h.sheet.isConnected) return; h.update(html()); if (cv) h.sheet.querySelector('.npc').appendChild(cv); };
+    async function draw() {
+      const run = st.run, d = st.doc, n = st.page;
+      upd();
+      if (!d) return;
+      const p = await d.getPage(n), v = p.getViewport({ scale: 1.6 }), c = document.createElement('canvas');
+      c.width = v.width; c.height = v.height;
+      await p.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+      if (run !== st.run || n !== st.page) return;
+      cv = c;
+      upd();
+    }
+    async function make() {
+      const run = ++st.run;
+      st.file = null; st.err = '';
+      upd();
+      try {
+        await UB.booksCode();
+        const K = window.UBK, r = await K.makePdf(N.input(rows, st));
+        if (run !== st.run) return;
+        st.pages = r.pages; st.page = Math.min(st.page, r.pages);
+        st.file = new File([r.bytes], 'UroBank - My Notes' + (st.spec && st.spec !== NONE ? ' - ' + tx.name(st.spec).replace(/[\\/:*?"<>|&]+/g, ' ').replace(/\s+/g, ' ') : '') + '.pdf', { type: 'application/pdf' });
+        upd();
+        const lib = await K.pdfjs(), d = await lib.getDocument({ data: r.bytes.slice(), isEvalSupported: false, verbosity: 0 }).promise;
+        if (run !== st.run) { d.destroy(); return; }
+        if (st.doc) st.doc.destroy();
+        st.doc = d;
+        await draw();
+      } catch (e) {
+        console.warn(e);
+        if (run !== st.run) return;
+        if (!st.file) st.err = '⚠ تعذّر إنشاء الملف. اتصل بالإنترنت مرة واحدة ثم أعد المحاولة.';
+        upd();
+      }
+    }
+    make();
+  };
 })();
 </script><script>
 /* UroBank — boot */
