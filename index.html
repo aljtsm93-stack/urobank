@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="UroBank">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F4F1EA">
-<meta name="urobank-version" content="d4d61bfd35">
+<meta name="urobank-version" content="90fc9e81a5">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -85,6 +85,10 @@ a { color: var(--pri); }
 .preset .n { margin-inline-start: auto; font-family: var(--fe); font-size: 12px; color: var(--ink3); }
 @media (hover: hover) { .preset:hover { background: var(--hover); } }
 .side .sp { flex: 1; min-height: 10px; }
+.bkni { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 0 0 5px var(--card); display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 8px; padding: 9px 12px; min-height: 54px; border-radius: 13px; background: #fff; border: 1px solid #C9D1E0; color: #18213A; text-align: start; }
+.bkni .bkic { flex: none; width: 24px; height: 30px; }
+.bkni b { display: block; font-size: 14.5px; line-height: 1.3; }
+.bkni i { display: block; font-style: normal; font-size: 12px; color: #5B6783; }
 .syncb { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink3); padding: 10px 12px 4px; }
 .syncb .d { width: 8px; height: 8px; border-radius: 50%; background: var(--ink3); flex: none; }
 .syncb.ok .d { background: var(--ok); } .syncb.saving .d { background: var(--st-warn); } .syncb.offline .d, .syncb.error .d { background: var(--bad); }
@@ -100,7 +104,9 @@ a { color: var(--pri); }
   .ni { flex-direction: column; gap: 3px; font-size: 11px; padding: 8px 2px; text-align: center; min-height: 58px; justify-content: center; line-height: 1.2; }
   .ni .b { position: absolute; margin: 0; transform: translate(-16px, -16px); font-size: 10.5px; padding: 0 6px; }
   .ni { position: relative; }
-  .side h6, .preset, .syncb .t { display: none; }
+  .side h6, .preset, .syncb .t, .bkni i { display: none; }
+  .bkni { flex-direction: column; gap: 4px; padding: 8px 2px; text-align: center; }
+  .bkni b { font-size: 11px; font-weight: 600; }
   .syncb { justify-content: center; padding: 8px 0; }
   .view { padding: 20px 22px 48px; }
 }
@@ -273,6 +279,11 @@ button.stat { width: 100%; }
 .bigc .chip { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.26); color: #fff; font-size: 12.5px; min-height: 32px; padding: 4px 10px; }
 .bigc .chip.exc { background: rgba(230,106,97,.32); color: #fff; }
 .prev h5 { font-size: 15px; font-weight: 700; padding: 12px 16px 4px; margin: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ncount { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.xbtn { flex: none; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.36); color: #fff; border-radius: 12px; min-height: 44px; padding: 6px 14px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.xbtn:disabled { opacity: .45; }
+.xrow { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 15px; }
+.xrow + .xrow, .xrow + .sw-row { border-top: 1px solid var(--line); }
 .fbar { display: none; }
 @media (max-width: 1099px) {
   .fwrap { grid-template-columns: 1fr; }
@@ -283,10 +294,12 @@ button.stat { width: 100%; }
   .fbar .n { font-size: 30px; font-weight: 800; font-family: var(--fe); line-height: 1; }
   .fbar .t { font-size: 12.5px; opacity: .88; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fbar .btn { height: 44px; }
+  .fbar .ncount { justify-content: flex-start; }
+  .fbar .xbtn { min-height: 40px; padding: 4px 10px; font-size: 13px; }
   .fbar .btn.g2 { background: rgba(255,255,255,.14); color: #fff; border-color: rgba(255,255,255,.3); }
   .fbar .btn.w2 { background: #fff; color: var(--pri); }
 }
-@media (max-width: 699px) { .fbar { margin: 14px -14px -40px; } }
+@media (max-width: 699px) { .fbar { margin: 14px -14px -40px; } .fbar .n { font-size: 24px; } .fbar .ncount { gap: 8px; } .fbar .xbtn { padding: 4px 9px; } .fbar .xw { display: none; } }
 
 /* ---------- study (question screen) ---------- */
 .study { display: flex; flex-direction: column; height: 100vh; height: 100dvh; background: var(--bg); }
@@ -3103,6 +3116,8 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--fe); font
     if (s === 'error') return ['error', 'تعذّر الحفظ في الحساب'];
     return ['local', 'محفوظ على هذا الجهاز فقط'];
   }
+  // «تلخيص الكتب»: a separate section, with its own colors (books.js)
+  const BK = '<svg class="bkic" viewBox="0 0 24 30" aria-hidden="true"><path d="M2.5 0H16l8 8v19.5a2.5 2.5 0 0 1-2.5 2.5h-19A2.5 2.5 0 0 1 0 27.5V2.5A2.5 2.5 0 0 1 2.5 0z" fill="#18213A"/><path d="M16 0l8 8h-6a2 2 0 0 1-2-2z" fill="#8C97BC"/><path d="M3.5 8.500h10v3h-10z" fill="#E5484D"/><path d="M3.5 13h13.5v3H3.5z" fill="#5B8FF0"/><path d="M3.5 17.5h17v3h-17z" fill="#F2BE0C"/><path d="M3.5 22h12v3h-12z" fill="#36B26B"/></svg>';
   ui.renderNav = function () {
     const side = $('#side');
     const bnav = $('#bnav');
@@ -3120,10 +3135,10 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--fe); font
     side.innerHTML =
       '<div class="logo">Uro<span>Bank</span></div>' + NAV.map(item).join('') +
       '<h6>' + (saved.length ? 'فلاتر محفوظة' : 'ابدأ بلمسة') + '</h6>' + presetHtml +
-      '<div class="sp"></div>' + NAV2.map(item).join('') +
+      '<div class="sp"></div>' + NAV2.map(item).join('') + (UB.PWA ? '<button class="bkni" data-bk="1">' + BK + '<span><b>تلخيص الكتب</b><i>قسم مستقل</i></span></button>' : '') +
       '<div class="syncb ' + sc + '" role="button" tabindex="0" style="cursor:pointer" title="' + U.esc(st) + '"><span class="d"></span><span class="t">' + st + '</span></div>';
     if (bnav) {
-      bnav.innerHTML = BNAV.map(([id, label, ic]) => '<button class="' + (cur === id ? 'on' : '') + '" data-nav="' + id + '">' + ui.icon(ic) + '<span>' + label + '</span></button>').join('');
+      bnav.innerHTML = BNAV.map(([id, label, ic]) => '<button class="' + (cur === id ? 'on' : '') + '" data-nav="' + id + '">' + ui.icon(ic) + '<span>' + label + '</span></button>').join('') + (UB.PWA ? '<button data-bk="1">' + BK + '<span>الكتب</span></button>' : '');
     }
   };
   ui.updateSync = function () {
@@ -5145,24 +5160,25 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--fe); font
       const preview = sorted.slice(0, 8).map((q, i) => ui.qRow(q, '', 'data-a="pq" data-i="' + i + '"')).join('');
       const sortSel = '<select class="inp" data-c="sort">' + F.SORTS.map(([v, l]) => '<option value="' + v + '"' + ((f.sort || 'random') === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>';
       const summary = desc.length ? desc.map((d) => (d.kind === 'exc' ? '− ' : '') + d.label).join(' · ') : 'كل الأسئلة';
+      const xbtn = '<button class="xbtn" data-a="xjson"' + (UB.X.canExport(list, f) ? '' : ' disabled') + '>⬇︎ <span class="xw">تصدير </span>JSON</button>';
       return '<div class="view">' +
         '<div class="vtop"><div><h1>الفلترة</h1><div class="sub">اجمع أي فلاتر معًا · لمسة = اختيار · لمسة ثانية = إلغاء</div></div>' +
         '<div class="row">' + (ui.st.fUndo ? '<button class="btn s sm" data-a="undo">↶ تراجع عن المسح</button>' : '') +
         '<button class="btn g sm" data-a="reset"' + (desc.length ? '' : ' disabled') + '>🧹 مسح كل الفلاتر</button><button class="btn g sm" data-a="mine">📂 فلاتري</button><button class="btn s sm" data-a="save">💾 حفظ الفلتر</button></div></div>' +
         '<div class="fwrap"><div class="fcol">' + groupSource(f, counts) + groupLength(f, counts) + groupTopic(f, counts) + groupPatient(f, counts) + groupType(f, counts) + groupMine(f, counts) + '</div>' +
-        '<div class="rpanel"><div class="bigc"><div class="n ens">' + U.num(list.length) + '</div><div class="t">' + (list.length === 1 ? 'سؤال واحد يطابق' : 'سؤالًا يطابق الفلاتر') + ' · من أصل ' + U.num(total) + '</div>' +
+        '<div class="rpanel"><div class="bigc"><div class="ncount"><div class="n ens">' + U.num(list.length) + '</div>' + xbtn + '</div><div class="t">' + (list.length === 1 ? 'سؤال واحد يطابق' : 'سؤالًا يطابق الفلاتر') + ' · من أصل ' + U.num(total) + '</div>' +
         (chips ? '<div class="chips">' + chips + '</div><button class="lnk" data-a="reset" style="margin-top:8px">🧹 مسح كل الفلاتر</button>' : '') + '</div>' +
         '<div class="row startrow"><button class="btn s grow" data-a="start" data-v="practice"' + (list.length ? '' : ' disabled') + '>📖 تدريب</button><button class="btn p grow" data-a="start" data-v="exam"' + (list.length ? '' : ' disabled') + '>⏱ امتحان</button></div>' +
         '<div class="card prev"><h5>معاينة الأسئلة<span class="row" style="gap:6px"><span class="note">الترتيب:</span>' + sortSel + '</span></h5>' +
         (preview || '<div class="empty">لا توجد أسئلة مطابقة. جرّب إزالة بعض الفلاتر.</div>') +
         (sorted.length > 8 ? '<div class="note" style="padding:10px 16px">و' + U.nQ(sorted.length - 8) + ' أخرى…</div>' : '') + '</div></div></div>' +
-        '<div class="fbar"><div class="grow"><div class="n ens">' + U.num(list.length) + '</div><div class="t">' + esc(summary) + '</div></div>' +
+        '<div class="fbar"><div class="grow"><div class="ncount"><div class="n ens">' + U.num(list.length) + '</div>' + xbtn + '</div><div class="t">' + esc(summary) + '</div></div>' +
         '<button class="btn g2" data-a="start" data-v="practice"' + (list.length ? '' : ' disabled') + '>📖 تدريب</button><button class="btn w2" data-a="start" data-v="exam"' + (list.length ? '' : ' disabled') + '>⏱ امتحان</button></div>' +
         '</div>';
     },
     act(a, el) {
       const f = cur();
-      if (!['undo', 'sopen', 'mine', 'save', 'start', 'pq'].includes(a)) ui.st.fUndo = null;
+      if (!['undo', 'sopen', 'mine', 'save', 'start', 'pq', 'xjson'].includes(a)) ui.st.fUndo = null;
       switch (a) {
         case 'chip': {
           const fac = el.dataset.f, v = el.dataset.v;
@@ -5241,6 +5257,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--fe); font
           UB.startSheet({ qids: list.map((q) => q.id), title: d || 'كل الأسئلة', kind: el.dataset.v === 'exam' ? 'exam' : 'practice', src: { label: d, f: U.clone(f) } });
           return;
         }
+        case 'xjson': UB.X.sheet((ui.st.flist || []).slice(), f); return;
         case 'pq': {
           const list = ui.st.flist || [];
           const d = F.describe(f).map((x) => x.label).join(' · ');
@@ -5910,6 +5927,7 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--fe); font
   /* ---------- imported JSON banks: download / share the file (not the bank read from the AUA PDF) ---------- */
   const PDF_BANK = 'AUA SASP 2000–2022';
   function isPdfBank(e) { return !!e && (e.origin === 'pdf' || e.name === PDF_BANK); }
+  UB.isPdfBank = isPdfBank;
   function bankFileName(name) {
     const base = String(name || 'bank').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'bank';
     return base + '.json';
@@ -6034,17 +6052,24 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--fe); font
     const sample = json.questions.slice(0, 3).map((q) => '<div class="list-row"><div class="qs en">' + esc(q.stem) + '</div></div>').join('');
     ui.sheet({
       html: ui.sh('استيراد: ' + esc(name), U.nQ(json.questions.length) + ' · ' + esc(srcs.map((s) => s.full || s.name).join('، '))) +
-        (dupIds ? '<div class="banner">⚠ ' + U.nQ(dupIds) + ' موجودة مسبقًا (نفس الرقم) وستُتجاهل.</div>' : '') +
+        (dupIds ? '<div class="banner">⚠ ' + (dupIds === json.questions.length ? 'كل الأسئلة (' + U.num(dupIds) + ') موجودة مسبقًا في التطبيق.' : U.nQ(dupIds) + ' موجودة مسبقًا (نفس الرقم) وستُتجاهل.') + '</div>' : '') +
         '<div class="card">' + sample + '</div>' +
         '<div class="acts"><button class="btn g" data-a="close">إلغاء</button><button class="btn p" data-a="go">استيراد</button></div>',
       onAct: async (a, el, e, h) => {
         if (a !== 'go') return;
         h.close();
+        // every question is already here: nothing to store (a newer copy of the same book still replaces its file)
+        const same = (S.docs.banks.list || []).some((x) => x.name === name && x.count === json.questions.length && String(x.srcs) === String(srcs.map((s) => s.id)));
+        if (dupIds === json.questions.length && (json.export || !same)) {
+          ui.toast('كل الأسئلة (' + U.num(dupIds) + ') موجودة مسبقًا. لم يُضف شيء ولم يتغير تقدمك.', '', 5000);
+          return;
+        }
         ui.toast('جارٍ الاستيراد…', '', 6000);
         try {
           await S.uploadBank(text, { name, count: json.questions.length, srcs: srcs.map((s) => s.id) });
           await B.load();
-          ui.toast('✓ أُضيف ' + U.nQ(json.questions.length), 'ok');
+          const added = json.questions.length - dupIds;
+          ui.toast('✓ أُضيف ' + U.nQ(added || json.questions.length) + (dupIds && added ? ' · ' + U.num(dupIds) + ' موجودة مسبقًا' : ''), 'ok', dupIds ? 5000 : undefined);
         } catch (er) {
           if (er && er.code === 'no_assets') {
             B.add(json, { id: 'tmp-' + U.uid(6), name: name + ' (مؤقت)' });
@@ -7494,6 +7519,212 @@ textarea.mynotes::placeholder { color: var(--ink3); font-family: var(--fe); font
   };
 })();
 
+</script><script>
+/* UroBank — «تصدير JSON» in the filter screen: the matching questions as one urobank-bank file.
+   Only the questions as the app shows them (text, options, answer, explanation, classification, pictures);
+   never the answers given, the mistakes or the notes. */
+(function () {
+  'use strict';
+  const UB = window.UB;
+  const U = UB.U, S = UB.S, B = UB.B, F = UB.F, ui = UB.ui;
+  const esc = U.esc;
+  const X = (UB.X = {});
+  X.LIMIT = 20 * 1024 * 1024; // above this the sheet offers «بدون الصور» or parts
+
+  const enc = new TextEncoder();
+  const bytes = (s) => enc.encode(s).length;
+  X.sizeText = (n) => (n >= 1048576 ? (n / 1048576).toFixed(n >= 10485760 ? 0 : 1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+
+  // edited by me with ✏️: the answer, the topic, the sex or the age
+  X.edited = (q) => { const st = S.st(q.id); return !!(st && st.o && Object.keys(st.o).length); };
+
+  // one question back in the file format (the same fields the importer reads)
+  X.raw = function (q, withImgs) {
+    const e = B.eff(q), st = S.st(q.id), o = (st && st.o) || {};
+    const ans = B.ansOf(q);
+    const r = { id: q.id, src: q.src };
+    if (q.year != null) r.year = q.year;
+    if (q.ch != null) r.chapter = { n: q.ch, title: q.chT };
+    if (q.num != null) r.num = q.num;
+    if (q.page != null) r.page = q.page;
+    r.stem = q.stem;
+    r.options = q.opts.map((x) => ({ k: x.k, t: x.t }));
+    r.answer = ans;
+    if (ans !== q.ans) r.bookAnswer = q.ans; // I corrected it: the key printed in the book is kept beside it
+    r.explanation = q.expl || '—';
+    r.summary = q.sum;
+    if (e.spec) r.spec = e.spec;
+    if (e.topic) r.topic = e.topic;
+    if (e.sub) r.sub = e.sub;
+    if (q.c.tax2.length) r.tax2 = q.c.tax2.slice();
+    r.sex = e.sex;
+    if (e.age != null) r.age = e.age;
+    if (q.c.ag && o.age === undefined && !o.sex) r.ageGroup = q.c.ag;
+    if (q.organ.length) r.organ = q.organ;
+    if (q.special.length) r.special = q.special;
+    if (q.qtype) r.qtype = q.qtype;
+    if (q.fmt) r.format = q.fmt;
+    if (q.gl) r.guideline = q.gl;
+    if (q.hy) r.highYield = true;
+    if (q.dup) r.dup = q.dup;
+    r.conf = q.conf;
+    if (q.status === 'review') r.status = 'review';
+    // always written, so the importer goes by the flag and not by the wording of a note
+    r.flags = q.conflict && !q.flags.includes('answer-conflict') ? q.flags.concat(['answer-conflict']) : q.flags;
+    if (q.refs.length) r.refs = q.refs;
+    if (withImgs && q.imgs.length) r.images = q.imgs.map((im) => ({ file: im.src, modality: im.mod, caption: im.cap, where: im.where === 'expl' ? 'explanation' : 'stem' }));
+    return r;
+  };
+
+  // «Bladder cancer», or the other filters when no topic is chosen
+  X.title = function (f) {
+    const d = F.describe(f).filter((x) => x.kind !== 'exc');
+    const tax = d.filter((x) => x.fac === 'tax');
+    // «AUA 2020» already names its source; no emoji in a file name
+    const part = new Set(d.filter((x) => ['yr', 'ys', 'chs'].includes(x.fac)).map((x) => x.v));
+    const l = (tax.length ? tax : d.filter((x) => !(x.fac === 'src' && part.has(x.v)))).map((x) => x.label.replace(/[\u200e\u200f\ufe0e\ufe0f]|\p{Extended_Pictographic}/gu, '').trim());
+    const t = l.slice(0, 3).join(' + ') + (l.length > 3 ? ' + ' + (l.length - 3) : '');
+    return t.replace(/[\\/:*?"<>|«»#%&{}]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 70) || 'questions';
+  };
+
+  /* the bank read from the AUA PDF: one topic (or any narrowing filter), never the whole bank */
+  X.pdfBlocked = function (list, f) {
+    const pdf = new Set(B.banks.filter((b) => b.entry && UB.isPdfBank(b.entry)).map((b) => b.id));
+    if (!pdf.size) return false;
+    const n = list.filter((q) => pdf.has(q.bank)).length;
+    if (!n) return false;
+    const g = F.norm(f);
+    delete g.inc.src; delete g.exc.src; g.nodup = false;
+    if (F.isEmpty(g)) return true;
+    return n >= B.list.filter((q) => pdf.has(q.bank) && B.usable(q) && !S.hidden(q.id)).length;
+  };
+
+  // parts: [{name, text, n}] — each one a complete file that can be imported alone
+  X.build = function (list, f, withImgs, limit) {
+    const title = X.title(f);
+    const rows = list.map((q) => JSON.stringify(X.raw(q, withImgs)));
+    const groups = [];
+    if (limit) {
+      let cur = [], size = 0;
+      rows.forEach((s, i) => {
+        const b = bytes(s);
+        if (cur.length && size + b > limit) { groups.push(cur); cur = []; size = 0; }
+        cur.push(i); size += b;
+      });
+      if (cur.length) groups.push(cur);
+    } else groups.push(rows.map((_, i) => i));
+    const filter = F.describe(f).map((d) => (d.kind === 'exc' ? '− ' : '') + d.label).join(' · ');
+    return groups.map((idx, p) => {
+      const name = 'UroBank - ' + title + ' - ' + list.length + (groups.length > 1 ? ' - part ' + (p + 1) + ' of ' + groups.length : '');
+      const used = new Set(idx.map((i) => list[i].src));
+      const sources = [...used].map((id) => {
+        const s = B.src({ src: id });
+        const o = { id, name: s.name, full: s.full, kind: s.kind, color: s.color };
+        if (s.note) o.note = s.note;
+        if (s.demo) o.demo = true;
+        return o;
+      });
+      const head = { format: 'urobank-bank', name, export: { at: new Date().toISOString(), filter, images: !!withImgs, part: groups.length > 1 ? [p + 1, groups.length] : undefined }, sources };
+      const text = JSON.stringify(head).slice(0, -1) + ',"questions":[' + idx.map((i) => rows[i]).join(',') + ']}';
+      return { name: name + '.json', text, n: idx.length, size: bytes(text) };
+    });
+  };
+
+  X.canExport = (list, f) => list.length > 0 && !F.isEmpty(f);
+
+  X.sheet = function (list, f0) {
+    const f = U.clone(f0);
+    if (!X.canExport(list, f)) return;
+    if (X.pdfBlocked(list, f)) {
+      ui.toast('بنك AUA المقروء من PDF يُصدَّر منه موضوع مختار، وليس البنك كاملًا. اختر موضوعًا أو فلترًا آخر.', 'bad', 5000);
+      return;
+    }
+    const nImg = list.reduce((s, q) => s + q.imgs.length, 0);
+    const nEd = list.filter(X.edited).length;
+    const st = { img: nImg > 0, split: false, files: null, sent: new Set(), cache: {} };
+    const title = X.title(f);
+    const get = (img, split) => {
+      const k = (img ? 'i' : 'n') + (split ? 's' : '');
+      return st.cache[k] || (st.cache[k] = X.build(list, f, img, split ? X.LIMIT : 0));
+    };
+    const row = (l, v) => '<div class="xrow"><span>' + l + '</span><b>' + v + '</b></div>';
+    const html = () => {
+      if (!st.files) return ui.sh('⬇︎ تصدير JSON', '<bdi>' + esc(title) + '</bdi>') + '<div class="loading">جارٍ تجهيز الملف…</div>';
+      const size = st.files.reduce((s, x) => s + x.size, 0);
+      const big = st.img && size > X.LIMIT;
+      const many = st.files.length > 1;
+      return ui.sh('⬇︎ تصدير JSON', '<bdi>' + esc(title) + '</bdi>') +
+        '<div class="card pad">' + row('عدد الأسئلة', '<span class="ens">' + U.num(list.length) + '</span>') + row('الحجم التقريبي', '<bdi class="ens">' + X.sizeText(size) + '</bdi>') +
+        (nImg ? ui.switchRow('img', 'مع الصور', U.ar(nImg, ['صورة واحدة', 'صورتان', 'صور', 'صورة', 'صورة']), st.img) : row('الصور', 'لا توجد صور في هذه الأسئلة')) + '</div>' +
+        (big ? '<div class="banner" style="margin-top:10px">الملف كبير بسبب الصور. صدّره بدونها، أو قسّمه إلى أجزاء (كل جزء ملف مستقل يُستورد وحده).</div>' +
+          '<div class="row" style="margin-top:8px"><button class="btn g sm" data-a="noimg">بدون الصور</button>' +
+          (many ? '<button class="btn g sm" data-a="one">ملف واحد</button>' : '<button class="btn g sm" data-a="split">تقسيم إلى أجزاء</button>') + '</div>' : '') +
+        (nEd ? '<div class="note" style="margin-top:10px">✏️ ' + U.nQ(nEd) + ' عدّلت جوابها أو تصنيفها: تخرج في الملف كما تظهر عندك الآن.</div>' : '') +
+        '<div class="note" style="margin-top:10px">لا يحوي الملف إجاباتك ولا أخطاءك ولا ملاحظاتك.</div>' +
+        (many
+          ? '<div class="card" style="margin-top:12px">' + st.files.map((x, i) => '<div class="list-row" style="align-items:center"><div class="grow"><b>الجزء ' + (i + 1) + ' من ' + st.files.length + '</b><div class="note">' + U.nQ(x.n) + ' · <bdi>' + X.sizeText(x.size) + '</bdi>' + (st.sent.has(i) ? ' · ✓ حُفظ' : '') + '</div></div>' +
+              '<button class="btn ' + (st.sent.has(i) ? 'g' : 'p') + ' sm" data-a="send" data-i="' + i + '">مشاركة / حفظ</button></div>').join('') + '</div><div class="acts"><button class="btn g" data-a="close">إغلاق</button></div>'
+          : '<div class="acts"><button class="btn g" data-a="close">إلغاء</button><button class="btn p" data-a="send" data-i="0">مشاركة / حفظ</button></div>');
+    };
+    const h = ui.sheet({
+      cls: 'sm xsheet', html: html(),
+      onAct: async (a, el) => {
+        if (a === 'sw') { st.img = !st.img; st.split = false; make(); return; }
+        if (a === 'noimg') { st.img = false; st.split = false; make(); return; }
+        if (a === 'split' || a === 'one') { st.split = a === 'split'; make(); return; }
+        if (a === 'send') {
+          const i = +el.dataset.i, x = st.files[i];
+          // the text is ready before the tap: the share sheet must open inside it
+          const r = await S.shareFile(x.text, x.name);
+          if (r.ok) {
+            st.sent.add(i);
+            if (st.files.length === 1) { h.close(); ui.toast('✓ ' + U.nQ(x.n) + ' في الملف', 'ok'); } else h.update(html());
+          } else if (r.reason === 'gesture') ui.toast('اضغط «مشاركة / حفظ» مرة أخرى');
+          else if (r.reason !== 'declined') ui.toast('تعذّر حفظ الملف', 'bad');
+        }
+      },
+    });
+    function make() {
+      st.files = null; st.sent.clear();
+      h.update(html());
+      setTimeout(() => {
+        try { st.files = get(st.img, st.split); } catch (e) { console.error(e); h.close(); ui.toast('تعذّر تجهيز الملف' + (st.img && nImg ? '. جرّب بدون الصور.' : ''), 'bad', 4000); return; }
+        if (h.sheet.isConnected) h.update(html());
+      }, 40);
+    }
+    make();
+  };
+})();
+</script><script>
+/* UroBank — the door to «تلخيص الكتب». The section is a separate file (books.js) with its own database and look;
+   it is loaded only when it is opened and shares nothing with the questions. */
+(function () {
+  'use strict';
+  const UB = window.UB;
+  const ui = UB.ui;
+  if (!UB.PWA) return;
+  let p = null;
+  function load() {
+    if (window.UBK) return Promise.resolve();
+    if (!p) {
+      p = new Promise((res, rej) => {
+        const s = document.createElement('script');
+        s.src = 'books.js';
+        s.onload = () => (window.UBK ? res() : rej(new Error('books.js')));
+        s.onerror = () => { s.remove(); rej(new Error('books.js')); };
+        document.head.appendChild(s);
+      });
+      p.catch(() => { p = null; });
+    }
+    return p;
+  }
+  UB.openBooks = () => load().then(() => window.UBK.open()).catch((e) => { console.warn(e); ui.toast('تعذّر فتح القسم. اتصل بالإنترنت مرة واحدة ثم أعد المحاولة.', 'bad', 5000); });
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-bk]')) UB.openBooks(); });
+  // kept on the device in the background, so the section opens without internet the first time too
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    setTimeout(() => navigator.serviceWorker.ready.then((r) => { if (r.active) r.active.postMessage('keep-all'); }).catch(() => {}), 5000);
+  }
+})();
 </script><script>
 /* UroBank — boot */
 (function () {

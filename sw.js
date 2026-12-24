@@ -1,8 +1,8 @@
 /* UroBank service worker: keeps the app available without internet.
    The app shell is cached at install; a new version arrives when this file changes. */
-const VERSION = 'urobank-d4d61bfd35';
+const VERSION = 'urobank-90fc9e81a5';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
-const LAZY = ['pdf.min.js', 'pdf.worker.min.js'];
+const LAZY = ['pdf.min.js', 'pdf.worker.min.js', 'books.js', 'books-fonts.bin'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
@@ -18,6 +18,12 @@ self.addEventListener('activate', (e) => {
       .then((keys) => Promise.all(keys.filter((k) => k.startsWith('urobank-') && k !== VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
+});
+
+// asked by the page once it is open: keep the big files too, so everything works without internet
+self.addEventListener('message', (e) => {
+  if (e.data !== 'keep-all') return;
+  e.waitUntil(caches.open(VERSION).then((c) => Promise.all(LAZY.map((p) => c.match(p).then((hit) => hit || c.add(new Request(p, { cache: 'reload' })).catch(() => {}))))));
 });
 
 self.addEventListener('fetch', (e) => {
@@ -37,7 +43,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (SHELL.includes(rel)) { e.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req))); return; }
-  // the PDF reader: kept after its first use (a missing file never breaks the app's install)
+  // the PDF reader and the books section: kept after their first use (a missing file never breaks the app's install)
   if (LAZY.includes(rel)) {
     e.respondWith(
       caches.open(VERSION).then((c) => c.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((r) => {
